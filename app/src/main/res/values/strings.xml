@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">البنزين وين؟</string>
+    <string name="app_name_en">Where Is The Benzene?</string>
+    <string name="app_tagline">معرفة أماكن توفر البنزين وحالة الصف في بورتسودان</string>
+    <string name="currency_sdg">ج.س</string>
+    <string name="sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="signing_in">جاري تسجيل الدخول...</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="nav_stations">الطرمبات</string>
+    <string name="nav_admin">لوحة الإدارة</string>
+    <string name="nav_settings">حسابي</string>
+</resources>

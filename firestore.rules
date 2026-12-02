@@ -1,0 +1,861 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'msbfki115@gmail.com')
+      );
+    }
+
+    function isAccountNotSuspended() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+             (
+               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus != 'SUSPENDED' &&
+               (!('isBanned' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned != true)
+             );
+    }
+
+    function isValidBwCode(code) {
+      return code is string && code.matches('^BW-[0-9]{6}$');
+    }
+
+    function isValidAccountStatus(status) {
+      return status is string && status in ['ACTIVE', 'UNDER_REVIEW', 'SUSPENDED'];
+    }
+
+    function isValidModerationStatus(status) {
+      return status is string && status in ['UNVERIFIED', 'VERIFIED', 'FLAGGED', 'HIDDEN', 'REJECTED'];
+    }
+
+    function isValidAbuseCategory(cat) {
+      return cat is string && cat in ['MISINFORMATION', 'PROFANITY', 'HARASSMENT', 'THREAT', 'SPAM', 'ABUSE'];
+    }
+
+    function isValidPhoneString(phone) {
+      return phone is string && phone.size() >= 6 && phone.size() <= 20;
+    }
+
+    function isValidVehicleType(v) {
+      return v is string && v.size() >= 2 && v.size() <= 60;
+    }
+
+    function isValidAppConfig(data) {
+      return data.reportValidityMinutes is int &&
+             data.reportValidityMinutes >= 5 &&
+             data.reportValidityMinutes <= 1440 &&
+             data.queueOptions is list &&
+             data.queueOptions.size() >= 1 &&
+             data.queueOptions.size() <= 10 &&
+             data.queueOptions[0] is string &&
+             (!('privateChatBaseFeeSdg' in data) || (data.privateChatBaseFeeSdg is int && data.privateChatBaseFeeSdg >= 100 && data.privateChatBaseFeeSdg <= 100000)) &&
+             (!('publisherShareSdg' in data) || (data.publisherShareSdg is int && data.publisherShareSdg >= 0 && (!('privateChatBaseFeeSdg' in data) || data.publisherShareSdg <= data.privateChatBaseFeeSdg))) &&
+             (!('appCommissionSdg' in data) || (data.appCommissionSdg is int && data.appCommissionSdg >= 0 && data.appCommissionSdg <= 100000)) &&
+             (!('exemptionDays' in data) || (data.exemptionDays is int && data.exemptionDays >= 0 && data.exemptionDays <= 90)) &&
+             (!('adCategories' in data) || (data.adCategories is list && data.adCategories.size() >= 1 && data.adCategories.size() <= 12 && data.adCategories[0] is string)) &&
+             (!('adPricingSummary' in data) || (data.adPricingSummary is string && data.adPricingSummary.size() <= 500)) &&
+             (!('vehicleTypes' in data) || (data.vehicleTypes is list && data.vehicleTypes.size() >= 1 && data.vehicleTypes.size() <= 20 && data.vehicleTypes[0] is string)) &&
+             (!('whatsappTopupEnabled' in data) || data.whatsappTopupEnabled is bool) &&
+             data.updatedBy is string && isValidId(data.updatedBy) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicConfig(data) {
+      return data.vehicleTypes is list &&
+             data.vehicleTypes.size() >= 1 &&
+             data.vehicleTypes.size() <= 20 &&
+             data.vehicleTypes[0] is string &&
+             (!('whatsappTopupEnabled' in data) || data.whatsappTopupEnabled is bool) &&
+             data.updatedBy is string && isValidId(data.updatedBy) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCity(data) {
+      return data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 60 &&
+             data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 60 &&
+             data.active is bool &&
+             data.createdBy is string && isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStation(data) {
+      return data.cityId is string && isValidId(data.cityId) &&
+             data.cityNameAr is string && data.cityNameAr.size() >= 2 && data.cityNameAr.size() <= 60 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.district is string && data.district.size() >= 2 && data.district.size() <= 80 &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 160)) &&
+             data.active is bool &&
+             data.lastFuelAvailable is bool &&
+             data.lastQueueStatusLabel is string && data.lastQueueStatusLabel.size() >= 1 && data.lastQueueStatusLabel.size() <= 60 &&
+             (!('lastReporterId' in data) || (data.lastReporterId is string && isValidId(data.lastReporterId))) &&
+             (!('lastReporterName' in data) || (data.lastReporterName is string && data.lastReporterName.size() >= 1 && data.lastReporterName.size() <= 60)) &&
+             (!('lastReportAt' in data) || (data.lastReportAt is timestamp && data.lastReportAt <= request.time)) &&
+             data.reportsCount is int && data.reportsCount >= 0 &&
+             data.createdBy is string && isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReport(data) {
+      return data.stationId is string && isValidId(data.stationId) &&
+             data.stationName is string && data.stationName.size() >= 2 && data.stationName.size() <= 80 &&
+             data.cityId is string && isValidId(data.cityId) &&
+             data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             isValidBwCode(data.authorBwId) &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 500)) &&
+             data.queueStatusLabel is string && data.queueStatusLabel.size() >= 1 && data.queueStatusLabel.size() <= 60 &&
+             data.fuelAvailable is bool &&
+             isValidModerationStatus(data.moderationStatus) &&
+             data.flagsCount is int && data.flagsCount >= 0 &&
+             (!('confirmationsCount' in data) || (data.confirmationsCount is int && data.confirmationsCount >= 0)) &&
+             (!('outOfFuelCount' in data) || (data.outOfFuelCount is int && data.outOfFuelCount >= 0)) &&
+             data.visible is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReportFlag(data) {
+      return data.reportId is string && isValidId(data.reportId) &&
+             data.stationId is string && isValidId(data.stationId) &&
+             data.reporterId is string && isValidId(data.reporterId) &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 60 &&
+             (!('category' in data) || isValidAbuseCategory(data.category)) &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 240 &&
+             data.status is string && data.status in ['PENDING', 'REVIEWED', 'DISMISSED'] &&
+             (!('aiRiskLevel' in data) || (data.aiRiskLevel is string && data.aiRiskLevel.size() <= 40)) &&
+             (!('aiSummaryAr' in data) || (data.aiSummaryAr is string && data.aiSummaryAr.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStationMessage(data) {
+      return data.stationId is string && isValidId(data.stationId) &&
+             (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 80)) &&
+             data.userId is string && isValidId(data.userId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             isValidBwCode(data.senderBwId) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.messageType is string && data.messageType in ['CHAT', 'REPORT_EVENT'] &&
+             (!('queueStatusLabel' in data) || (data.queueStatusLabel is string && data.queueStatusLabel.size() <= 60)) &&
+             data.visible is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPrivateChat(data) {
+      return data.participantIds is list &&
+             data.participantIds.size() == 2 &&
+             data.participantIds[0] is string &&
+             data.participantIds[1] is string &&
+             data.participantNames is map &&
+             (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 80)) &&
+             (!('reportId' in data) || (data.reportId is string && isValidId(data.reportId))) &&
+             data.initiatorId is string && isValidId(data.initiatorId) &&
+             data.recipientId is string && isValidId(data.recipientId) &&
+             data.paidFeeSdg is int && data.paidFeeSdg >= 0 &&
+             data.publisherShareSdg is int && data.publisherShareSdg >= 0 &&
+             data.commissionSdg is int && data.commissionSdg >= 0 &&
+             data.commissionExemptApplied is bool &&
+             data.paymentStatus is string && data.paymentStatus == 'PAID' &&
+             data.phoneShareConsent is map &&
+             (!('phoneRequestedBy' in data) || (data.phoneRequestedBy is string && isValidId(data.phoneRequestedBy))) &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             data.lastSenderId is string && isValidId(data.lastSenderId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrivateMessage(data) {
+      return data.participantIds is list &&
+             data.participantIds.size() == 2 &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPhoneExchange(data) {
+      return data.ownerUid is string && isValidId(data.ownerUid) &&
+             data.participantIds is list &&
+             data.participantIds.size() == 2 &&
+             data.participantIds[0] is string &&
+             data.participantIds[1] is string &&
+             isValidPhoneString(data.phoneNumber) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWalletLedger(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             (!('relatedUserId' in data) || (data.relatedUserId is string && isValidId(data.relatedUserId))) &&
+             (!('relatedUserName' in data) || (data.relatedUserName is string && data.relatedUserName.size() <= 60)) &&
+             (!('chatId' in data) || (data.chatId is string && isValidId(data.chatId))) &&
+             (!('topupRequestId' in data) || (data.topupRequestId is string && isValidId(data.topupRequestId))) &&
+             data.entryType is string && data.entryType in ['TOP_UP', 'CHAT_PAYMENT', 'PUBLISHER_EARNING', 'APP_COMMISSION'] &&
+             data.direction is string && data.direction in ['CREDIT', 'DEBIT', 'INFO'] &&
+             data.amountSdg is int && data.amountSdg >= 0 &&
+             data.feeChargedSdg is int && data.feeChargedSdg >= 0 &&
+             data.commissionSdg is int && data.commissionSdg >= 0 &&
+             data.commissionExempt is bool &&
+             data.note is string && data.note.size() >= 1 && data.note.size() <= 240 &&
+             data.createdBy is string && isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTopUpRequest(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isValidBwCode(data.bwUserCode) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+             data.requestedAmountSdg is int && data.requestedAmountSdg >= 100 && data.requestedAmountSdg <= 1000000 &&
+             (!('approvedAmountSdg' in data) || (data.approvedAmountSdg is int && data.approvedAmountSdg >= 0 && data.approvedAmountSdg <= 1000000)) &&
+             data.channel is string && data.channel == 'WHATSAPP' &&
+             data.whatsappNumber is string && data.whatsappNumber == '0964499266' &&
+             data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 200)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAd(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 360)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.mediaType is string && data.mediaType in ['IMAGE', 'VIDEO'] &&
+             data.mediaUrl is string && data.mediaUrl.size() >= 8 && data.mediaUrl.size() <= 1000 &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1000)) &&
+             (!('contactUrl' in data) || (data.contactUrl is string && data.contactUrl.size() <= 500)) &&
+             data.isSponsored is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             (!('startAt' in data) || (data.startAt is timestamp)) &&
+             (!('endAt' in data) || (data.endAt is timestamp)) &&
+             data.viewsCount is int && data.viewsCount >= 0 &&
+             data.clicksCount is int && data.clicksCount >= 0 &&
+             data.createdBy is string && isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdRequest(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isValidBwCode(data.bwUserCode) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+             data.adType is string && data.adType.size() >= 1 && data.adType.size() <= 60 &&
+             data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 80 &&
+             data.requestedDuration is string && data.requestedDuration.size() >= 1 && data.requestedDuration.size() <= 60 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.adminUid is string && isValidId(data.adminUid) &&
+             (!('adminName' in data) || (data.adminName is string && data.adminName.size() <= 60)) &&
+             (!('adminEmail' in data) || (data.adminEmail is string && data.adminEmail.size() <= 100)) &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 50 &&
+             data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 50 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summaryAr is string && data.summaryAr.size() >= 2 && data.summaryAr.size() <= 200 &&
+             (!('affectedData' in data) || (data.affectedData is string && data.affectedData.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRecoveryRequest(data) {
+      return data.canonicalPhone is string &&
+             data.displayPhone is string &&
+             data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             (!('targetUserId' in data) || data.targetUserId is string) &&
+             (!('targetUserName' in data) || data.targetUserName is string) &&
+             (!('targetBwCode' in data) || data.targetBwCode is string) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isValidBwCode(data.bwUserCode) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('phoneNumber' in data) || data.phoneNumber == '' || isValidPhoneString(data.phoneNumber)) &&
+             (!('vehicleType' in data) || data.vehicleType == '' || isValidVehicleType(data.vehicleType)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('selectedCityId' in data) || (data.selectedCityId is string && data.selectedCityId.size() <= 128)) &&
+             data.walletBalanceSdg is int && data.walletBalanceSdg >= 0 &&
+             isValidAccountStatus(data.accountStatus) &&
+             (!('isBanned' in data) || data.isBanned is bool) &&
+             (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 240)) &&
+             (!('activeSessionVersion' in data) || (data.activeSessionVersion is int && data.activeSessionVersion >= 1)) &&
+             (!('googleLinked' in data) || data.googleLinked is bool) &&
+             (!('commissionExemptUntil' in data) || (data.commissionExemptUntil is timestamp)) &&
+             (!('lastValidReportId' in data) || (data.lastValidReportId is string && isValidId(data.lastValidReportId))) &&
+             (!('lastActiveAt' in data) || (data.lastActiveAt is timestamp && data.lastActiveAt <= request.time)) &&
+             data.alertsEnabled is bool &&
+             data.lowDataMode is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPrivateContact(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isValidPhoneString(data.phoneNumber) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidActivity(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 40 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.detail is string && data.detail.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Backend-only credential & uniqueness collections: ZERO client or admin SDK client reads/writes.
+    match /auth_credentials/{docId} {
+      allow read, write: if false;
+    }
+
+    match /phone_index/{docId} {
+      allow read, write: if false;
+    }
+
+    match /bw_codes/{docId} {
+      allow read, write: if false;
+    }
+
+    match /account_deletion_logs/{docId} {
+      allow read, write: if false;
+    }
+
+    match /recovery_requests/{requestId} {
+      allow get, list: if isAdmin();
+      allow create, delete: if false;
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       isValidRecoveryRequest(incoming()) &&
+                       incoming().canonicalPhone == existing().canonicalPhone &&
+                       incoming().displayPhone == existing().displayPhone &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().reviewedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /app_config/{docId} {
+      allow get: if isValidId(docId) && (docId == 'public' || isSignedIn());
+      allow list: if isSignedIn() && existing().reportValidityMinutes is int;
+      allow create, update: if isAdmin() &&
+                               incoming().updatedBy == request.auth.uid && (
+                                 (docId == 'settings' &&
+                                  incoming().keys().hasAll(['reportValidityMinutes', 'queueOptions', 'updatedBy', 'updatedAt']) &&
+                                  incoming().keys().hasOnly([
+                                    'reportValidityMinutes', 'queueOptions',
+                                    'privateChatBaseFeeSdg', 'publisherShareSdg', 'appCommissionSdg', 'exemptionDays',
+                                    'adCategories', 'adPricingSummary', 'vehicleTypes', 'whatsappTopupEnabled',
+                                    'updatedBy', 'updatedAt'
+                                  ]) &&
+                                  isValidAppConfig(incoming())) ||
+                                 (docId == 'public' &&
+                                  incoming().keys().hasAll(['vehicleTypes', 'updatedBy', 'updatedAt']) &&
+                                  incoming().keys().hasOnly(['vehicleTypes', 'whatsappTopupEnabled', 'updatedBy', 'updatedAt']) &&
+                                  isValidPublicConfig(incoming()))
+                               );
+      allow delete: if false;
+    }
+
+    match /cities/{cityId} {
+      allow get: if isSignedIn() && isValidId(cityId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(cityId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['nameAr', 'nameEn', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['nameAr', 'nameEn', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidCity(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(cityId) &&
+                       isValidCity(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameAr', 'nameEn', 'active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(cityId);
+    }
+
+    match /stations/{stationId} {
+      allow get: if isSignedIn() && isValidId(stationId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(stationId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().reportsCount == 0 &&
+                       incoming().keys().hasAll(['cityId', 'cityNameAr', 'name', 'district', 'active', 'lastFuelAvailable', 'lastQueueStatusLabel', 'reportsCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['cityId', 'cityNameAr', 'name', 'district', 'address', 'active', 'lastFuelAvailable', 'lastQueueStatusLabel', 'lastReporterId', 'lastReporterName', 'lastReportAt', 'reportsCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidStation(incoming()) &&
+                       exists(/databases/$(database)/documents/cities/$(incoming().cityId));
+
+      allow update: if isSignedIn() && isValidId(stationId) && isValidStation(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['cityId', 'cityNameAr', 'name', 'district', 'address', 'active', 'lastFuelAvailable', 'lastQueueStatusLabel', 'updatedAt'])) ||
+                         (existing().active == true &&
+                          isAccountNotSuspended() &&
+                          incoming().lastReporterId == request.auth.uid &&
+                          incoming().lastReportAt is timestamp && incoming().lastReportAt <= request.time &&
+                          incoming().reportsCount == existing().reportsCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastFuelAvailable', 'lastQueueStatusLabel', 'lastReportAt', 'lastReporterId', 'lastReporterName', 'reportsCount', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(stationId);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(stationId) && isValidId(messageId) &&
+                      (existing().visible == true || existing().userId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+                       (existing().visible == true || existing().userId == request.auth.uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isAccountNotSuspended() &&
+                         isValidId(stationId) &&
+                         isValidId(messageId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().stationId == stationId &&
+                         incoming().visible == true &&
+                         incoming().keys().hasAll(['stationId', 'userId', 'senderName', 'senderBwId', 'text', 'messageType', 'visible', 'createdAt']) &&
+                         incoming().keys().hasOnly(['stationId', 'stationName', 'userId', 'senderName', 'senderBwId', 'text', 'messageType', 'queueStatusLabel', 'visible', 'createdAt']) &&
+                         isValidStationMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/stations/$(stationId)) &&
+                         get(/databases/$(database)/documents/stations/$(stationId)).data.active == true;
+
+        allow update: if isAdmin() &&
+                         isValidId(stationId) &&
+                         isValidId(messageId) &&
+                         isValidStationMessage(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['visible']);
+
+        allow delete: if isSignedIn() && isValidId(stationId) && isValidId(messageId) &&
+                         (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().visible == true || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().visible == true || existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isAccountNotSuspended() &&
+                       isValidId(reportId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().visible == true &&
+                       incoming().moderationStatus == 'UNVERIFIED' &&
+                       incoming().flagsCount == 0 &&
+                       (!('confirmationsCount' in incoming()) || incoming().confirmationsCount == 0) &&
+                       (!('outOfFuelCount' in incoming()) || incoming().outOfFuelCount == 0) &&
+                       incoming().keys().hasAll(['stationId', 'stationName', 'cityId', 'userId', 'authorName', 'authorBwId', 'queueStatusLabel', 'fuelAvailable', 'moderationStatus', 'flagsCount', 'visible', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['stationId', 'stationName', 'cityId', 'userId', 'authorName', 'authorBwId', 'authorPhotoUrl', 'queueStatusLabel', 'fuelAvailable', 'moderationStatus', 'flagsCount', 'confirmationsCount', 'outOfFuelCount', 'visible', 'createdAt', 'updatedAt']) &&
+                       isValidReport(incoming()) &&
+                       exists(/databases/$(database)/documents/stations/$(incoming().stationId)) &&
+                       get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.active == true;
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().stationId == existing().stationId &&
+                       incoming().cityId == existing().cityId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'visible', 'updatedAt'])) ||
+                         (existing().visible == true &&
+                          isAccountNotSuspended() &&
+                          incoming().flagsCount == existing().flagsCount + 1 &&
+                          incoming().moderationStatus == 'FLAGGED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['flagsCount', 'moderationStatus', 'updatedAt'])) ||
+                         (existing().visible == true &&
+                          isAccountNotSuspended() &&
+                          incoming().confirmationsCount == existing().get('confirmationsCount', 0) + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['confirmationsCount', 'updatedAt'])) ||
+                         (existing().visible == true &&
+                          isAccountNotSuspended() &&
+                          incoming().outOfFuelCount == existing().get('outOfFuelCount', 0) + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['outOfFuelCount', 'updatedAt'])) ||
+                         (request.auth.uid == existing().userId &&
+                          existing().visible == true &&
+                          isAccountNotSuspended() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['queueStatusLabel', 'fuelAvailable', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(reportId) &&
+                       (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /report_flags/{flagId} {
+      allow get: if isSignedIn() && isValidId(flagId) &&
+                    (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().reporterId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isAccountNotSuspended() &&
+                       isValidId(flagId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['reportId', 'stationId', 'reporterId', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reportId', 'stationId', 'reporterId', 'reporterName', 'category', 'reason', 'status', 'aiRiskLevel', 'aiSummaryAr', 'createdAt', 'updatedAt']) &&
+                       isValidReportFlag(incoming()) &&
+                       exists(/databases/$(database)/documents/reports/$(incoming().reportId));
+
+      allow update: if isAdmin() &&
+                       isValidId(flagId) &&
+                       isValidReportFlag(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().reportId == existing().reportId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'aiRiskLevel', 'aiSummaryAr', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(flagId);
+    }
+
+    match /ads/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(adId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().viewsCount == 0 &&
+                       incoming().clicksCount == 0 &&
+                       incoming().keys().hasAll(['title', 'category', 'mediaType', 'mediaUrl', 'isSponsored', 'sortOrder', 'active', 'viewsCount', 'clicksCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'category', 'mediaType', 'mediaUrl', 'thumbnailUrl', 'contactUrl', 'isSponsored', 'sortOrder', 'active', 'startAt', 'endAt', 'viewsCount', 'clicksCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidAd(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(adId) &&
+                       isValidAd(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'category', 'mediaType', 'mediaUrl',
+                            'thumbnailUrl', 'contactUrl', 'isSponsored', 'sortOrder',
+                            'active', 'startAt', 'endAt', 'updatedAt'
+                          ])) ||
+                         (existing().active == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount']) &&
+                          incoming().viewsCount == existing().viewsCount + 1) ||
+                         (existing().active == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['clicksCount']) &&
+                          incoming().clicksCount == existing().clicksCount + 1)
+                       );
+
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    match /ad_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isAccountNotSuspended() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'bwUserCode', 'userName', 'adType', 'businessName', 'requestedDuration', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'bwUserCode', 'userName', 'adType', 'businessName', 'requestedDuration', 'notes', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       isValidAdRequest(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       isValidAdRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().bwUserCode == existing().bwUserCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().reviewedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(logId) &&
+                       incoming().adminUid == request.auth.uid &&
+                       incoming().keys().hasAll(['adminUid', 'actionType', 'targetCollection', 'targetId', 'summaryAr', 'createdAt']) &&
+                       incoming().keys().hasOnly(['adminUid', 'adminName', 'adminEmail', 'actionType', 'targetCollection', 'targetId', 'summaryAr', 'affectedData', 'createdAt']) &&
+                       isValidAdminAuditLog(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if false;
+      allow update: if isSignedIn() &&
+                       isValidId(notifId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+                       incoming().read is bool;
+      allow delete: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+    }
+
+    match /wallet_ledger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      // Only verified Admins or server Cloud Functions (Admin SDK) can write ledger rows; never mutable.
+      allow create: if isAdmin() &&
+                       isValidId(entryId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'entryType', 'direction', 'amountSdg', 'feeChargedSdg', 'commissionSdg', 'commissionExempt', 'note', 'createdBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'relatedUserId', 'relatedUserName', 'chatId', 'topupRequestId', 'entryType', 'direction', 'amountSdg', 'feeChargedSdg', 'commissionSdg', 'commissionExempt', 'note', 'createdBy', 'createdAt']) &&
+                       isValidWalletLedger(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /topup_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'bwUserCode', 'userName', 'requestedAmountSdg', 'channel', 'whatsappNumber', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'bwUserCode', 'userName', 'requestedAmountSdg', 'channel', 'whatsappNumber', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTopUpRequest(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       existing().status == 'PENDING' &&
+                       isValidTopUpRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().bwUserCode == existing().bwUserCode &&
+                       incoming().requestedAmountSdg == existing().requestedAmountSdg &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().reviewedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedAmountSdg', 'adminNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /private_chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && (request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantIds);
+
+      // Private chats are created exclusively by server Cloud Functions after atomic wallet payment.
+      allow create, delete: if false;
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       (request.auth.uid in existing().participantIds) &&
+                       existing().paymentStatus == 'PAID' &&
+                       isValidPrivateChat(incoming()) &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().initiatorId == existing().initiatorId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().paidFeeSdg == existing().paidFeeSdg &&
+                       incoming().publisherShareSdg == existing().publisherShareSdg &&
+                       incoming().commissionSdg == existing().commissionSdg &&
+                       incoming().commissionExemptApplied == existing().commissionExemptApplied &&
+                       incoming().paymentStatus == existing().paymentStatus &&
+                       incoming().createdAt == existing().createdAt && (
+                         (incoming().lastSenderId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['participantNames', 'stationName', 'lastMessage', 'lastSenderId', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['phoneShareConsent', 'phoneRequestedBy', 'updatedAt']) &&
+                          incoming().phoneShareConsent.keys().hasAll(existing().participantIds) &&
+                          incoming().phoneShareConsent.keys().hasOnly(existing().participantIds) &&
+                          incoming().phoneShareConsent[request.auth.uid] in ['NONE', 'APPROVED', 'DECLINED'] &&
+                          (
+                            (request.auth.uid == existing().participantIds[0] &&
+                             incoming().phoneShareConsent[existing().participantIds[1]] == existing().phoneShareConsent[existing().participantIds[1]]) ||
+                            (request.auth.uid == existing().participantIds[1] &&
+                             incoming().phoneShareConsent[existing().participantIds[0]] == existing().phoneShareConsent[existing().participantIds[0]])
+                          ))
+                       );
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) &&
+                      (request.auth.uid in existing().participantIds);
+        allow list: if isSignedIn() && (request.auth.uid in existing().participantIds);
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         incoming().senderId == request.auth.uid &&
+                         (request.auth.uid in incoming().participantIds) &&
+                         incoming().keys().hasAll(['participantIds', 'senderId', 'senderName', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['participantIds', 'senderId', 'senderName', 'text', 'createdAt']) &&
+                         isValidPrivateMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/private_chats/$(chatId)) &&
+                         get(/databases/$(database)/documents/private_chats/$(chatId)).data.paymentStatus == 'PAID';
+      }
+
+      match /phone_exchange/{ownerUid} {
+        allow get: if isSignedIn() &&
+                      isValidId(chatId) &&
+                      isValidId(ownerUid) &&
+                      (
+                        request.auth.uid == ownerUid ||
+                        (
+                          (request.auth.uid in existing().participantIds) &&
+                          get(/databases/$(database)/documents/private_chats/$(chatId)).data.phoneShareConsent[existing().participantIds[0]] == 'APPROVED' &&
+                          get(/databases/$(database)/documents/private_chats/$(chatId)).data.phoneShareConsent[existing().participantIds[1]] == 'APPROVED'
+                        )
+                      );
+        allow list: if false;
+
+        allow create, update: if isSignedIn() &&
+                                 isValidId(chatId) &&
+                                 isValidId(ownerUid) &&
+                                 request.auth.uid == ownerUid &&
+                                 incoming().ownerUid == request.auth.uid &&
+                                 (request.auth.uid in incoming().participantIds) &&
+                                 incoming().keys().hasAll(['ownerUid', 'participantIds', 'phoneNumber', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['ownerUid', 'participantIds', 'phoneNumber', 'updatedAt']) &&
+                                 isValidPhoneExchange(incoming()) &&
+                                 exists(/databases/$(database)/documents/private_chats/$(chatId)) &&
+                                 get(/databases/$(database)/documents/private_chats/$(chatId)).data.phoneShareConsent[ownerUid] == 'APPROVED';
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(ownerUid) && request.auth.uid == ownerUid;
+      }
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().walletBalanceSdg == 0 &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       (!('isBanned' in incoming()) || incoming().isBanned == false) &&
+                       (!('activeSessionVersion' in incoming()) || incoming().activeSessionVersion == 1) &&
+                       incoming().keys().hasAll(['userId', 'bwUserCode', 'displayName', 'walletBalanceSdg', 'accountStatus', 'alertsEnabled', 'lowDataMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'bwUserCode', 'displayName', 'phoneNumber', 'vehicleType', 'photoUrl', 'selectedCityId', 'walletBalanceSdg', 'accountStatus', 'isBanned', 'banReason', 'activeSessionVersion', 'googleLinked', 'alertsEnabled', 'lowDataMode', 'lastActiveAt', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().bwUserCode == existing().bwUserCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'vehicleType', 'photoUrl', 'selectedCityId', 'alertsEnabled', 'lowDataMode', 'googleLinked', 'lastActiveAt', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['walletBalanceSdg', 'accountStatus', 'isBanned', 'banReason', 'activeSessionVersion', 'commissionExemptUntil', 'lastValidReportId', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      match /private/{docId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(docId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().keys().hasAll(['userId', 'phoneNumber', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['userId', 'phoneNumber', 'updatedAt']) &&
+                                 isValidUserPrivateContact(incoming());
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+      }
+
+      match /activity/{activityId} {
+        allow get, list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(activityId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'actionType', 'title', 'detail', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'actionType', 'title', 'detail', 'createdAt']) &&
+                         isValidActivity(incoming());
+        allow update, delete: if false;
+      }
+
+      match /followed_stations/{stationId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(stationId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().stationId == stationId &&
+                                 incoming().stationName is string &&
+                                 incoming().stationName.size() >= 1 &&
+                                 incoming().stationName.size() <= 80 &&
+                                 incoming().cityId is string &&
+                                 isValidId(incoming().cityId) &&
+                                 incoming().createdAt is timestamp &&
+                                 incoming().createdAt <= request.time &&
+                                 incoming().keys().hasAll(['stationId', 'stationName', 'cityId', 'createdAt']) &&
+                                 incoming().keys().hasOnly(['stationId', 'stationName', 'cityId', 'createdAt']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(stationId) && request.auth.uid == userId;
+      }
+
+      match /fcm_tokens/{tokenId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(tokenId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().token is string &&
+                                 incoming().token.size() >= 10 &&
+                                 incoming().token.size() <= 512 &&
+                                 incoming().platform == 'android' &&
+                                 incoming().updatedAt is timestamp &&
+                                 incoming().updatedAt <= request.time &&
+                                 incoming().keys().hasAll(['token', 'platform', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['token', 'platform', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(tokenId) && request.auth.uid == userId;
+      }
+    }
+  }
+}

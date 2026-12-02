@@ -1,0 +1,641 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Admin-managed global settings including report validity duration, editable queue options, dynamic fees/exemption days, and ad categories.",
+      "type": "object",
+      "properties": {
+        "reportValidityMinutes": {
+          "type": "integer",
+          "description": "Duration in minutes before a report is considered old."
+        },
+        "queueOptions": {
+          "type": "array",
+          "description": "Editable options for the second question in report creation."
+        },
+        "privateChatBaseFeeSdg": {
+          "type": "integer",
+          "description": "Base private chat unlock fee in SDG."
+        },
+        "publisherShareSdg": {
+          "type": "integer",
+          "description": "Publisher share per paid private chat in SDG."
+        },
+        "appCommissionSdg": {
+          "type": "integer",
+          "description": "App commission in SDG (base fee minus publisher share)."
+        },
+        "exemptionDays": {
+          "type": "integer",
+          "description": "Days of commission exemption granted on a valid report."
+        },
+        "adCategories": {
+          "type": "array",
+          "description": "Admin-editable list of ad categories."
+        },
+        "adPricingSummary": {
+          "type": "string",
+          "description": "Admin-managed summary shown in the Advertise With Us dialog."
+        },
+        "vehicleTypes": {
+          "type": "array",
+          "description": "Admin-editable list of vehicle types shown during registration and profile updates."
+        },
+        "whatsappTopupEnabled": {
+          "type": "boolean",
+          "description": "Admin/policy switch controlling external WhatsApp wallet top-up availability."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID who last updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["reportValidityMinutes", "queueOptions", "updatedBy", "updatedAt"]
+    },
+    "PublicAppConfig": {
+      "title": "PublicAppConfig",
+      "description": "Unauthenticated public configuration mirror exposing non-sensitive vehicleTypes for the registration screen.",
+      "type": "object",
+      "properties": {
+        "vehicleTypes": { "type": "array" },
+        "whatsappTopupEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleTypes", "updatedBy", "updatedAt"]
+    },
+    "City": {
+      "title": "City",
+      "description": "Supported city for community fuel tracking.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Station": {
+      "title": "Station",
+      "description": "Fuel station added and managed by administrators.",
+      "type": "object",
+      "properties": {
+        "cityId": { "type": "string" },
+        "cityNameAr": { "type": "string" },
+        "name": { "type": "string" },
+        "district": { "type": "string" },
+        "address": { "type": "string" },
+        "active": { "type": "boolean" },
+        "lastFuelAvailable": { "type": "boolean" },
+        "lastQueueStatusLabel": { "type": "string" },
+        "lastReporterId": { "type": "string" },
+        "lastReporterName": { "type": "string" },
+        "lastReportAt": { "type": "string", "format": "date-time" },
+        "reportsCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "cityId",
+        "cityNameAr",
+        "name",
+        "district",
+        "active",
+        "lastFuelAvailable",
+        "lastQueueStatusLabel",
+        "reportsCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FuelReport": {
+      "title": "FuelReport",
+      "description": "Community report about benzene availability and queue status at a station.",
+      "type": "object",
+      "properties": {
+        "stationId": { "type": "string" },
+        "stationName": { "type": "string" },
+        "cityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorBwId": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "queueStatusLabel": { "type": "string" },
+        "fuelAvailable": { "type": "boolean" },
+        "moderationStatus": {
+          "type": "string",
+          "enum": ["UNVERIFIED", "VERIFIED", "FLAGGED", "HIDDEN", "REJECTED"]
+        },
+        "flagsCount": { "type": "integer" },
+        "confirmationsCount": { "type": "integer" },
+        "outOfFuelCount": { "type": "integer" },
+        "visible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "stationId",
+        "stationName",
+        "cityId",
+        "userId",
+        "authorName",
+        "authorBwId",
+        "queueStatusLabel",
+        "fuelAvailable",
+        "moderationStatus",
+        "flagsCount",
+        "visible",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportFlag": {
+      "title": "ReportFlag",
+      "description": "Community flag submitted against a potentially misleading or abusive report.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string" },
+        "stationId": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["MISINFORMATION", "PROFANITY", "HARASSMENT", "THREAT", "SPAM", "ABUSE"]
+        },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "REVIEWED", "DISMISSED"] },
+        "aiRiskLevel": { "type": "string" },
+        "aiSummaryAr": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "stationId", "reporterId", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "StationMessage": {
+      "title": "StationMessage",
+      "description": "Message in a station's single permanent public community chat.",
+      "type": "object",
+      "properties": {
+        "stationId": { "type": "string" },
+        "stationName": { "type": "string" },
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderBwId": { "type": "string" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["CHAT", "REPORT_EVENT"] },
+        "queueStatusLabel": { "type": "string" },
+        "visible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stationId", "userId", "senderName", "senderBwId", "text", "messageType", "visible", "createdAt"]
+    },
+    "PrivateChat": {
+      "title": "PrivateChat",
+      "description": "Paid 1-on-1 conversation between two community members with mutual phone-sharing consent.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "stationName": { "type": "string" },
+        "reportId": { "type": "string" },
+        "initiatorId": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "paidFeeSdg": { "type": "integer" },
+        "publisherShareSdg": { "type": "integer" },
+        "commissionSdg": { "type": "integer" },
+        "commissionExemptApplied": { "type": "boolean" },
+        "paymentStatus": { "type": "string", "enum": ["PAID"] },
+        "phoneShareConsent": { "type": "object" },
+        "phoneRequestedBy": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "participantIds",
+        "participantNames",
+        "initiatorId",
+        "recipientId",
+        "paidFeeSdg",
+        "publisherShareSdg",
+        "commissionSdg",
+        "commissionExemptApplied",
+        "paymentStatus",
+        "phoneShareConsent",
+        "lastMessage",
+        "lastSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhoneExchange": {
+      "title": "PhoneExchange",
+      "description": "Rule-isolated phone number released only after both chat participants approve.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "phoneNumber": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "participantIds", "phoneNumber", "updatedAt"]
+    },
+    "PrivateMessage": {
+      "title": "PrivateMessage",
+      "description": "Message inside a paid private 1-on-1 chat.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "senderId", "senderName", "text", "createdAt"]
+    },
+    "WalletLedgerEntry": {
+      "title": "WalletLedgerEntry",
+      "description": "Immutable financial ledger record written exclusively by server Cloud Functions or Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "relatedUserId": { "type": "string" },
+        "relatedUserName": { "type": "string" },
+        "chatId": { "type": "string" },
+        "topupRequestId": { "type": "string" },
+        "entryType": {
+          "type": "string",
+          "enum": ["TOP_UP", "CHAT_PAYMENT", "PUBLISHER_EARNING", "APP_COMMISSION"]
+        },
+        "direction": { "type": "string", "enum": ["CREDIT", "DEBIT", "INFO"] },
+        "amountSdg": { "type": "integer" },
+        "feeChargedSdg": { "type": "integer" },
+        "commissionSdg": { "type": "integer" },
+        "commissionExempt": { "type": "boolean" },
+        "note": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "entryType",
+        "direction",
+        "amountSdg",
+        "feeChargedSdg",
+        "commissionSdg",
+        "commissionExempt",
+        "note",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "TopUpRequest": {
+      "title": "TopUpRequest",
+      "description": "Pending manual wallet top-up initiated via WhatsApp (0964499266) awaiting Admin verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bwUserCode": { "type": "string" },
+        "userName": { "type": "string" },
+        "requestedAmountSdg": { "type": "integer" },
+        "approvedAmountSdg": { "type": "integer" },
+        "channel": { "type": "string", "enum": ["WHATSAPP"] },
+        "whatsappNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "bwUserCode",
+        "userName",
+        "requestedAmountSdg",
+        "channel",
+        "whatsappNumber",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdItem": {
+      "title": "AdItem",
+      "description": "Admin-managed promotional card or video displayed in the home discovery carousel.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["IMAGE", "VIDEO"] },
+        "mediaUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "contactUrl": { "type": "string" },
+        "isSponsored": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "endAt": { "type": "string", "format": "date-time" },
+        "viewsCount": { "type": "integer" },
+        "clicksCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "mediaType",
+        "mediaUrl",
+        "isSponsored",
+        "sortOrder",
+        "active",
+        "viewsCount",
+        "clicksCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdRequest": {
+      "title": "AdRequest",
+      "description": "Advertiser inquiry submitted from the Advertise With Us flow.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bwUserCode": { "type": "string" },
+        "userName": { "type": "string" },
+        "adType": { "type": "string" },
+        "businessName": { "type": "string" },
+        "requestedDuration": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "bwUserCode",
+        "userName",
+        "adType",
+        "businessName",
+        "requestedDuration",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable admin action audit trail.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminName": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "actionType": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summaryAr": { "type": "string" },
+        "affectedData": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "actionType", "targetCollection", "targetId", "summaryAr", "createdAt"]
+    },
+    "FollowedStation": {
+      "title": "FollowedStation",
+      "description": "Station followed by a user for fuel availability notifications.",
+      "type": "object",
+      "properties": {
+        "stationId": { "type": "string" },
+        "stationName": { "type": "string" },
+        "cityId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stationId", "stationName", "cityId", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Device FCM registration token for fuel availability alerts.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Server-dispatched notification document for followed station fuel reports.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "stationId": { "type": "string" },
+        "stationName": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "reportId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stationId", "stationName", "title", "body", "read", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile with fixed BW-XXXXXX ID, phone number, vehicle type, ban status, session version, SDG wallet balance, and server-computed commission exemption.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bwUserCode": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "vehicleType": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "selectedCityId": { "type": "string" },
+        "walletBalanceSdg": { "type": "integer" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "UNDER_REVIEW", "SUSPENDED"] },
+        "isBanned": { "type": "boolean" },
+        "banReason": { "type": "string" },
+        "activeSessionVersion": { "type": "integer" },
+        "googleLinked": { "type": "boolean" },
+        "commissionExemptUntil": { "type": "string", "format": "date-time" },
+        "lastValidReportId": { "type": "string" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "alertsEnabled": { "type": "boolean" },
+        "lowDataMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "bwUserCode",
+        "displayName",
+        "walletBalanceSdg",
+        "accountStatus",
+        "alertsEnabled",
+        "lowDataMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecoveryRequest": {
+      "title": "RecoveryRequest",
+      "description": "Admin-reviewed request when a user loses both password and personal recovery code.",
+      "type": "object",
+      "properties": {
+        "canonicalPhone": { "type": "string" },
+        "displayPhone": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetUserName": { "type": "string" },
+        "targetBwCode": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["canonicalPhone", "displayPhone", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Owner-only phone number stored privately in user subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phoneNumber", "updatedAt"]
+    },
+    "UserActivity": {
+      "title": "UserActivity",
+      "description": "Activity log entry for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actionType": { "type": "string" },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actionType", "title", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global admin-controlled configuration."
+    },
+    "/cities/{cityId}": {
+      "schema": { "$ref": "#/entities/City" },
+      "description": "Supported cities."
+    },
+    "/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/Station" },
+      "description": "Admin-managed stations."
+    },
+    "/stations/{stationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/StationMessage" },
+      "description": "Single permanent public chat per station."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/FuelReport" },
+      "description": "Community fuel availability reports."
+    },
+    "/report_flags/{flagId}": {
+      "schema": { "$ref": "#/entities/ReportFlag" },
+      "description": "Flags on suspicious or misleading reports."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/AdItem" },
+      "description": "Discovery carousel advertisements."
+    },
+    "/ad_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AdRequest" },
+      "description": "Advertiser inquiries awaiting admin approval."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit log."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-scoped fuel alert notifications."
+    },
+    "/private_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/PrivateChat" },
+      "description": "Paid direct user-to-user chat metadata and phone-share consent state."
+    },
+    "/private_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PrivateMessage" },
+      "description": "Direct user-to-user chat messages."
+    },
+    "/private_chats/{chatId}/phone_exchange/{ownerUid}": {
+      "schema": { "$ref": "#/entities/PhoneExchange" },
+      "description": "Mutually consented phone numbers inside a paid private chat."
+    },
+    "/wallet_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/WalletLedgerEntry" },
+      "description": "Immutable financial transaction ledger."
+    },
+    "/topup_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/TopUpRequest" },
+      "description": "WhatsApp wallet top-up requests pending admin review."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account profiles with BW-XXXXXX code, SDG wallet balance, and exemption expiry."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Private user contact details isolated strictly to owner."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/UserActivity" },
+      "description": "Per-user activity log."
+    },
+    "/users/{userId}/followed_stations/{stationId}": {
+      "schema": { "$ref": "#/entities/FollowedStation" },
+      "description": "Stations followed by user for notifications."
+    },
+    "/users/{userId}/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "User device FCM tokens."
+    },
+    "/recovery_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/RecoveryRequest" },
+      "description": "Server-created account recovery inquiries reviewed by admin."
+    },
+    "/auth_credentials/{uid}": {
+      "schema": { "type": "object" },
+      "description": "Server-only hashed passwords and recovery codes. Zero client or admin read access."
+    },
+    "/phone_index/{canonicalPhone}": {
+      "schema": { "type": "object" },
+      "description": "Server-only phone uniqueness index."
+    },
+    "/bw_codes/{bwCode}": {
+      "schema": { "type": "object" },
+      "description": "Server-only BW-XXXXXX uniqueness index."
+    },
+    "/account_deletion_logs/{logId}": {
+      "schema": { "type": "object" },
+      "description": "Server-only non-PII deletion compliance audit logs."
+    }
+  }
+}
