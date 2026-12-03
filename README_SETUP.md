@@ -36,15 +36,18 @@
    firebase login
    firebase use gen-lang-client-0899825922
    ```
-2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة وقواعد Storage والموقع:
+2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة والموقع (لا حاجة لنشر Firebase Storage لرفع صور المركبات):
    ```bash
-   firebase deploy --only functions,firestore:rules,firestore:indexes,storage,hosting
+   firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
    ```
-3. تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922`. وسائط الإعلانات تُرفع تحت المسار `ads/` فقط:
-   - القراءة العامة مسموحة لملفات الإعلانات حتى تظهر للزوار.
-   - الرفع والاستبدال والحذف للمشرف الموثق فقط: بريد المشرف الأولي الموثق أو حساب يحمل Custom Claim باسم `admin=true`.
-   - الحد الأقصى للصورة 10 MiB، وللفيديو 50 MiB، مع السماح بصيغ JPEG/PNG/WebP وMP4/WebM/QuickTime فقط.
-   - بقية مسارات Storage مقفلة افتراضياً. لا ترفع صور المستخدمين أو ملفاتهم إلى `ads/`.
+3. **تخزين صور المركبات عبر Cloudinary (بدون Firebase Storage):**
+   - أنشئ Upload Preset باسم `benzene_vehicles_unsigned` في Cloudinary واجعله **Unsigned**.
+   - اضبط المجلد الافتراضي على `benzene/vehicles`، والصيغ المسموحة JPG/JPEG وPNG وWebP فقط، والحد الأقصى 10 MB.
+   - فعّل أسماء ملفات فريدة، عطّل استخدام اسم الملف الأصلي، وعطّل overwrite. لا تضف API Secret إلى التطبيق مطلقاً.
+   - في GitHub افتح Settings → Secrets and variables → Actions → Variables، وأضف `CLOUDINARY_UPLOAD_PRESET` بقيمة اسم الـ preset. اسم السحابة مضبوط افتراضياً إلى `wksrx23n` ويمكن تغييره بإضافة `CLOUDINARY_CLOUD_NAME`.
+   - بعد ضبط المتغير، أعد تشغيل Android build workflow. رفع الصور في التطبيق يستخدم رابط HTTPS من Cloudinary.
+   - مجلد `benzene/drivers` محجوز حالياً؛ لا ترفع إليه صور السائقين قبل إضافة رفع خاص بروابط موقعة وسياسة وصول تمنع العرض العام.
+   - التطبيق يرفض رفع الفيديو من مسار رفع الملفات حالياً، ولا يحتاج Firebase Storage لرفع الصور.
 
 ## التحقق والاختبار المحلي
 - اختبارات قواعد Firestore وStorage عبر المحاكيات (الأمر يشغّل المحاكيات تلقائياً):
