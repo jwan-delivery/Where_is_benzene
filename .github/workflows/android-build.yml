@@ -29,6 +29,8 @@ jobs:
     name: Android unit tests and build artifacts
     runs-on: ubuntu-latest
     env:
+      CLOUDINARY_CLOUD_NAME: ${{ vars.CLOUDINARY_CLOUD_NAME }}
+      CLOUDINARY_UPLOAD_PRESET: ${{ vars.CLOUDINARY_UPLOAD_PRESET }}
       HAS_RELEASE_SECRETS: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' && secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD != '' && secrets.ANDROID_UPLOAD_KEY_PASSWORD != '' }}
     steps:
       - name: Check out repository
