@@ -31,11 +31,16 @@
 5. **العمل بدون إنترنت والواجهات التكيفية**: طابور محلي (`DataStore`) للتقارير غير المرسلة يُرفع تلقائياً عند عودة الشبكة، مع شريط تنقّل سفلي متكامل، قائمة جانبية، وواجهات متجاوبة للأجهزة اللوحية.
 
 ## خطوات النشر الخارجي المطلوبة عبر Firebase CLI / Console
-1. نشر الدوال السحابية وفهارس Firestore المركّبة (تتضمن فهرس `collectionGroup` على `followed_stations`):
+1. سجّل الدخول وحدد مشروع Firebase الصحيح:
    ```bash
-   firebase deploy --only functions,firestore:indexes
+   firebase login
+   firebase use gen-lang-client-0899825922
    ```
-2. لتفعيل رفع صور وفيديوهات الإعلانات مباشرة من الهاتف في لوحة الإدارة، تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922` (يمكن أيضاً إدخال روابط الوسائط مباشرة).
+2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة (تتضمن فهرس `collectionGroup` على `followed_stations`):
+   ```bash
+   firebase deploy --only functions,firestore:rules,firestore:indexes
+   ```
+3. لتفعيل رفع صور وفيديوهات الإعلانات مباشرة من الهاتف في لوحة الإدارة، تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922` (يمكن أيضاً إدخال روابط الوسائط مباشرة).
 
 ## التحقق والاختبار المحلي
 - قواعد أمان Firestore:
