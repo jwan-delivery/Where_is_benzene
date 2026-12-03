@@ -38,7 +38,8 @@
   ```bash
   gradle :app:bundleRelease
   ```
-- لتفعيل بناء AAB في GitHub Actions أضف Secrets التالية إلى المستودع:
+- لتفعيل بناء AAB في GitHub Actions أضف Secrets التالية إلى المستودع (ويجب توفير إعداد Firebase أيضاً):
+  - `GOOGLE_SERVICES_JSON_BASE64` — محتوى ملف `app/google-services.json` بعد تحويله إلى Base64.
   - `ANDROID_UPLOAD_KEYSTORE_BASE64`
   - `ANDROID_UPLOAD_KEYSTORE_PASSWORD`
   - `ANDROID_UPLOAD_KEY_PASSWORD`
