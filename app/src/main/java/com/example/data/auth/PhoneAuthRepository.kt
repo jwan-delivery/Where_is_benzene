@@ -310,9 +310,15 @@ class PhoneAuthRepository(
     }
   }
 
-  suspend fun requestAccountDeletion(confirmationText: String): Result<Unit> {
+  suspend fun requestAccountDeletion(
+    currentPassword: String,
+    confirmationText: String,
+  ): Result<Unit> {
     return try {
-      val payload = JSONObject().put("confirmationText", confirmationText.trim())
+      val payload =
+        JSONObject()
+          .put("password", currentPassword)
+          .put("confirmationText", confirmationText.trim())
       callFunction("requestAccountDeletion", payload, requireAuth = true)
       sessionStore.markExplicitSignOut()
       auth.signOut()
