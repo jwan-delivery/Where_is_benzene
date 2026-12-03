@@ -1028,7 +1028,7 @@ exports.requestAccountDeletion = onCall(
     // Remove server-side credentials and role/index documents as well as the
     // profile. Do not leave a reusable BW-code mapping pointing to a deleted UID.
     await Promise.all([
-      credRef.delete().catch(() => {}),
+      credRef.delete(),
       db.collection("admins").doc(uid).delete(),
     ]);
     const bwCode = typeof user.bwUserCode === "string" ? user.bwUserCode : "";
@@ -1040,7 +1040,7 @@ exports.requestAccountDeletion = onCall(
       }
     }
 
-    await userRef.delete().catch(() => {});
+    await userRef.delete();
     await getAuth().deleteUser(uid).catch((error) => {
       if (error && error.code !== "auth/user-not-found") throw error;
     });
