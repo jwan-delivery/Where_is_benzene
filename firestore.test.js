@@ -490,7 +490,6 @@ test("Paid Private Chats & Mutual Phone Share Consent: blocks unpaid chats and p
     const batch = adminDb.batch();
     batch.update(chatRef, {
       phoneShareConsent: { [USER_A]: "DECLINED", [USER_B]: "APPROVED" },
-      phoneRequestedBy: require("firebase-admin/firestore").FieldValue.delete(),
       updatedAt: new Date(),
     });
     batch.delete(chatRef.collection("phone_exchange").doc(USER_A));
