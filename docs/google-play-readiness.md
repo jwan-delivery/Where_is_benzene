@@ -9,6 +9,7 @@
 - ضبط Firebase Functions على Node.js 22 بدلاً من Node.js 20.
 - استخدام Firebase App Check مع Play Integrity في نسخ Release، والإبقاء على Debug provider لنسخ Debug.
 - إعداد Firebase Hosting لنشر صفحات السياسات والحذف الموجودة داخل مجلد docs.
+- توصيل رفع صور المركبات والإعلانات بـ Cloudinary (JPG/PNG/WebP حتى 10 MiB) بدلاً من Firebase Storage لتجنب الحاجة إلى تفعيل فوترة Storage.
 - تعطيل Android Auto Backup لتفادي نسخ بيانات التطبيق الحساسة تلقائياً إلى نسخ احتياطية النظام.
 - تجهيز صفحات سياسة الخصوصية وحذف الحساب للنشر عبر Firebase Hosting.
 
@@ -23,7 +24,7 @@
 
 ## خطوات لازمة في Firebase Console قبل اختبار النسخة الحقيقية
 1. تنزيل `google-services.json` لتطبيق Android ذي package name `com.aistudio.benzene.wibzpk` ووضعه في `app/google-services.json`. لا ترفع هذا الملف إلى مستودع عام.
-2. تفعيل طرق المصادقة المستخدمة، والتحقق من إعدادات Cloud Functions وFirestore وStorage وFCM.
+2. تفعيل طرق المصادقة المستخدمة، والتحقق من إعدادات Cloud Functions وFirestore وFCM. صور المركبات تُرفع عبر Cloudinary ولا تتطلب Firebase Storage.
 3. في Firebase App Check: تسجيل تطبيق Android مع Play Integrity، وربط مشروع Google Cloud المناسب وتسجيل SHA-256 لشهادة Play App Signing / شهادة الرفع حسب تعليمات Firebase.
 4. نشر الدوال والقواعد والفهارس والاستضافة بعد مراجعة المشروع الصحيح:
    ```bash
@@ -32,7 +33,7 @@
    ```
 5. راقب مقاييس App Check أولاً، ثم فعّل Enforcement للخدمات واحدة تلو الأخرى بعد التأكد من أن طلبات التطبيق الحقيقية تحمل رموزاً صالحة.
 
-## مفتاح رفع Google Play
+## إعداد Cloudinary للصور\n- أنشئ Upload Preset باسم `benzene_vehicles_unsigned` واجعله Unsigned، مع مجلد `benzene/vehicles` وصيغ JPG/JPEG/PNG/WebP وحد أقصى 10 MB وأسماء فريدة وتعطيل overwrite.\n- لا تضع Cloudinary API Secret في التطبيق. اسم السحابة الافتراضي `wksrx23n` واسم الـ preset الافتراضي `benzene_vehicles_unsigned`.\n- صور السائقين غير مفعّلة؛ لا تستخدم preset الصور العامة لها قبل بناء رفع خاص وروابط موقعة.\n\n## مفتاح رفع Google Play
 - أنشئ Upload key محفوظاً خارج المستودع مع نسخة احتياطية آمنة. لا ترسل المفتاح أو كلمات مروره في المحادثة ولا ترفعها إلى Git.
 - لبناء AAB محلياً استخدم المتغيرات `KEYSTORE_PATH`, `STORE_PASSWORD`, و`KEY_PASSWORD` ثم نفّذ:
   ```bash
