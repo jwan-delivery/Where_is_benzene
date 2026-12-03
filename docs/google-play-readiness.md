@@ -1,39 +1,100 @@
-# Google Play Readiness Checklist — البنزين وين؟ (Where Is The Benzene?)
+# تجهيز تطبيق البنزين وين؟ للنشر على Google Play
 
-## 1. App Identity & Manifest Audit
-- **Application ID**: `com.aistudio.benzene.wibzpk` (`namespace = "com.example"`)
-- **App Name**: `البنزين وين؟` (<= 30 chars, clean, no emojis/buzzwords)
-- **Permissions declared (`AndroidManifest.xml`)**:
-  - `INTERNET` (normal)
-  - `ACCESS_NETWORK_STATE` (normal)
-  - `POST_NOTIFICATIONS` (runtime requested in `SettingsProfileScreen` / `StationDetailScreen`)
-  - Zero prohibited broad storage permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`); ad media picker uses Android Photo Picker (`PickVisualMedia`).
-- **SDK Levels (`app/build.gradle.kts`)**: `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36` (meets Google Play API level requirement).
+آخر مراجعة: 4 ديسمبر 2026  
+Application ID: `com.aistudio.benzene.wibzpk`  
+Firebase Project: `gen-lang-client-0899825922`
 
-## 2. Payments & Google Play Billing Compliance Review
-- **Risk Identified**: Directing users inside a Google Play distributed app to purchase in-app digital credits/wallet balance via an external WhatsApp transfer flow violates Google Play Payments policy for digital in-app access (such as unlocking private chats).
-- **Mitigation Implemented in Code**:
-  - `BuildConfig.ENABLE_EXTERNAL_WHATSAPP_TOPUP` is set to `false` in `release` (`app/build.gradle.kts`) and `true` in `debug`, combined with `appConfig.whatsappTopupEnabled`.
-  - In `release` builds, external WhatsApp top-up buttons in `WalletScreen.kt` and `UnlockPrivateChatDialog` (`StatusComponents.kt`) are disabled and replaced with a Play-compliant notice.
-- **Recommended Compliant Monetization Paths for Production Play Store**:
-  1. Integrate **Google Play Billing Library (`com.android.billingclient:billing-ktx`)** for consumable wallet credit packs (where supported by local Play Console merchant availability), OR
-  2. Offer private inquiry access strictly via earned community contribution points (publishing verified reports) without external off-platform top-up prompts in the Play Store binary.
+## الحالة الحالية — لا تعتبر النسخة جاهزة للرفع النهائي بعد
 
-## 3. Data Safety Matrix (Play Console Declaration Guide)
-| Data Type | Collected | Purpose | Shared with 3P | Ephemeral / Encrypted | Deletable |
-|---|---|---|---|---|---|
-| Name (`displayName`) | Yes | Account management, community attribution | No (shown in-app reports/chat) | TLS + Encrypted at rest | Yes (In-app + Web) |
-| Phone number (`phoneNumber`) | Yes | Login, deduplication, optional consented chat share | Only to chat partner upon explicit mutual consent | TLS + Keystore local session | Yes (In-app + Web) |
-| Vehicle type (`vehicleType`) | Yes | User account metadata | Admin view only | TLS | Yes |
-| User ID (`BW-XXXXXX` & Firebase UID) | Yes | App functionality, ledger integrity | No | TLS | Anonymized in financial ledger if needed |
-| Email / Google ID (Optional) | Optional | Optional Google Sign-In / linking | No | TLS | Yes |
-| App Activity & User Content (Reports, Chat) | Yes | Core community functionality, moderation | Moderation triage via Firebase AI Logic if flagged | TLS | Account deletion removes profile; reports/ledger anonymized |
-| Device / App tokens (FCM Token) | Optional | Fuel alert push notifications | No | TLS | Deleted on account deletion |
+### أمور تم التحقق منها في المستودع وCI
+- `targetSdk = 36` و`compileSdk = 36`، وهو مستوى الاستهداف المطلوب للتطبيقات الجديدة والتحديثات ابتداءً من 31 أغسطس 2026.
+- إعداد Android App Check: Play Integrity في Release وDebug provider في Debug.
+- إعدادات Android تمنع Auto Backup، والأذونات في Manifest حالياً هي الإنترنت وحالة الشبكة والإشعارات فقط.
+- اختيار الصور يتم عبر Android Photo Picker؛ رفع صور المركبات/الإعلانات مهيأ عبر Cloudinary دون وضع API Secret في التطبيق.
+- صفحات سياسة الخصوصية وحذف الحساب وشروط الاستخدام موجودة داخل `docs/`.
+- آخر تشغيل Backend على الفرع اجتاز فحص JavaScript واختبارات المساعدات، بما فيها اختبار التصفح على صفحات متعددة وإبطال موافقة مشاركة الرقم عند حذف الحساب. كان اختبار قواعد Firestore/Storage عبر المحاكي وبناء Android لا يزالان قيد التنفيذ عند آخر مراجعة؛ راجع حالة CI قبل الدمج.
+- تمت تقوية حذف الحساب في Cloud Function: سحب موافقة مشاركة الهاتف وحذف وثائق phone_exchange قبل حذف الحساب، والتنظيف بالصفحات لكل السجلات ذات الصلة، وحذف بيانات الاستعادة والإشعارات وبيانات الاعتماد والفهارس، مع إبقاء السجل المالي بعد إخفاء الاسم.
+- إصدار التطبيق الحالي `versionCode = 1` و`versionName = 1.0`.
 
-- **Account Deletion URL to host from `/docs/account-deletion.html`**: Host via Firebase Hosting or GitHub Pages and enter that HTTPS URL in Play Console -> App content -> Data safety -> Account deletion URL.
-- **Privacy Policy URL to host from `/docs/privacy-policy.html`**: Enter HTTPS URL in Play Console -> App content -> Privacy policy.
+### ما لم يتم إنجازه أو إثباته
+- لا يوجد AAB موقّع للرفع حتى الآن؛ خطوة بناء AAB في CI تم تخطيها لعدم وجود أسرار Firebase والتوقيع.
+- لا يوجد تأكيد على نشر Cloud Functions أو قواعد Firestore أو صفحات Hosting على Firebase الحقيقي.
+- لم يتم إنشاء Cloudinary Upload Preset ولم يتم اختبار رفع صورة فعلية.
+- لم يتم اختبار التطبيق على جهاز Android حقيقي من بداية التسجيل إلى حذف الحساب.
+- لا توجد حتى الآن اختبارات تكامل تشغّل Cloud Callable Functions فعلياً مع Firebase Auth وFirestore Emulator؛ اختبارات المساعدات واختبارات قواعد الأمان منفصلة.
+- تسجيل الهاتف وكلمة المرور لا يثبت ملكية رقم الهاتف برسالة OTP/SMS؛ يجب عدم وصف الرقم بأنه موثّق.
+- لم يتم إدخال بيانات التطبيق أو النماذج أو الصور في Play Console، ولم يُرفع التطبيق إلى أي مسار اختبار.
 
-## 4. Build & Pre-Submission Verification
-- **ProGuard / R8 rules (`app/proguard-rules.pro`)**: Configured for `@Keep` data models, Firebase Auth/Firestore/AppCheck/Storage/Messaging, Credential Manager, Media3, and Coroutines.
-- **Upload Keystore**: `app/build.gradle.kts` references `KEYSTORE_PATH` env var or `my-upload-key.jks` (`keyAlias = "upload"`). Provide your Google Play upload keystore via environment variables or CI secrets when generating the signed `.aab` (`gradle :app:bundleRelease`).
-- **Pre-Launch Tests**: Run closed testing track on Google Play Console with a reviewer test account (or provide a phone+password test credential in Play Console App Access instructions).
+## مانع مهم: شرط التكلفة الصفرية يتعارض مع بنية Firebase الحالية
+
+التطبيق مهيأ لاستخدام قاعدة Firestore مسماة باسم `ai-studio-android-539492bb-32a9-4305-bde6-38812ebc40cf` بدلاً من `(default)`. **مجرد كونها مسماة لا يعني أنها مدفوعة**: توضح وثائق Firebase أن قاعدة واحدة فقط لكل مشروع تحصل على الحصة المجانية، وأن أول قاعدة أُنشئت تحصل عليها بغض النظر عن اسمها؛ أما قواعد البيانات الإضافية فتتطلب ترقية خطة الفوترة. لا نملك من الأدوات الحالية تأكيداً على أن هذه القاعدة هي الأولى/الوحيدة، لذا يجب فحص ذلك في Firebase Console قبل أي تغيير. لا نحذف القاعدة أو ننقل البيانات عشوائياً.
+
+العائق المؤكد مع شرط صفر تكلفة هو اعتماد التطبيق على Cloud Functions لعمليات جوهرية، منها المصادقة برقم الهاتف وكلمة المرور واستعادتها، حذف الحساب، فتح المحادثة الخاصة، وتسوية المحفظة. تنص وثائق Firebase على أن Cloud Functions for Firebase تتطلب خطة Blaze وربط حساب فوترة. قد توجد حصص استخدام بلا تكلفة على Blaze، لكن ربط حساب فوترة نفسه يتعارض مع شرط عدم ربط بطاقة/حساب دفع.
+
+**لم يتم تفعيل أي فوترة أو ربط بطاقة.** إذا كان شرط عدم ربط وسيلة دفع نهائياً ثابتاً، فلا بد من إعادة تصميم الوظائف الخادمية واستبدال Cloud Functions بخلفية لا تتطلب Blaze قبل اعتبار التطبيق جاهزاً. لا يلزم نقل قاعدة Firestore لمجرد أنها مسماة إذا اتضح أنها قاعدة المشروع الأولى/الوحيدة المؤهلة للحصة المجانية.
+
+مصادر Firebase الرسمية:
+- [Firestore pricing and the single free database](https://firebase.google.com/docs/firestore/pricing)
+- [Cloud Functions billing requirement](https://firebase.google.com/docs/functions/faq-and-troubleshooting)
+- [Firebase pricing plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans)
+
+## Cloudinary — رفع الصور غير معتمد للإنتاج بعد
+
+الكود الحالي كان يرسل اسم preset unsigned من تطبيق Android، وهذا لا يثبت هوية المشرف على Cloudinary؛ لذلك يمكن لأي طرف يعرف اسم السحابة والـ preset أن يستخدم نقطة الرفع إذا فُعّلت. حد الحجم والصيغ والمجلد لا يمثل مصادقة أو حصراً للمدير. تم الآن جعل `CLOUDINARY_UPLOAD_PRESET` فارغاً افتراضياً، فيتوقف الرفع من التطبيق بدلاً من فتح الرفع العام.
+
+**لا تنشئ أو تفعّل unsigned preset للإنتاج حالياً.** يلزم استبدال uploader الحالي بمسار موقّع من جهة موثوقة مع تحقق صلاحية المشرف وحدود معدل الرفع قبل فتح الرفع من التطبيق. اسم السحابة الحالي `wksrx23n`، ولا يوجد preset مفعّل أو مختبَر. لا ترفع صور السائقين عبر هذا المسار.
+
+إلى حين بناء الرفع الموقّع، رفع الصور من داخل التطبيق **غير جاهز للإنتاج**. يمكن رفع صور تجريبية يدوياً من Cloudinary Console وحفظ الرابط بعد مراجعتها، مع العلم أن ذلك لا يختبر مسار الرفع داخل التطبيق.
+
+## أسرار البناء والتوقيع
+
+لا ترسل أي مفتاح أو كلمة مرور في المحادثة ولا تضعها في Git. بعد تجهيز ملف Firebase ومفتاح الرفع، أدخل القيم مباشرة في GitHub:
+`Repository → Settings → Secrets and variables → Actions`
+
+الأسرار المطلوبة في الـ workflow:
+- `GOOGLE_SERVICES_JSON_BASE64`: محتوى ملف `app/google-services.json` مشفراً Base64.
+- `ANDROID_UPLOAD_KEYSTORE_BASE64`: ملف JKS الخاص بمفتاح الرفع مشفراً Base64.
+- `ANDROID_UPLOAD_KEYSTORE_PASSWORD`
+- `ANDROID_UPLOAD_KEY_PASSWORD`
+
+يجب حفظ نسخة آمنة من مفتاح الرفع خارج GitHub أيضاً. لا تنشئ مفتاحاً جديداً لإصدار لاحق بعد نشر التطبيق؛ حافظ على نفس مفتاح الرفع. بعد إعداد الأسرار، شغّل Android workflow وتأكد من إنتاج `app-release.aab` ونجاح توقيعه قبل تنزيله.
+
+## إكمال Firebase بعد حل مانع التكلفة
+
+بعد اتخاذ قرار واضح لا يتعارض مع شرط الصفر تكلفة:
+1. تأكد من وجود تطبيق Android مسجل بالمعرّف `com.aistudio.benzene.wibzpk` ونزّل `google-services.json` الصحيح.
+2. راجع طرق المصادقة المطلوبة، إعداد Firestore، وFCM.
+3. راجع إعداد Play Integrity وSHA-256 في Firebase App Check بعد إنشاء شهادات التوقيع النهائية.
+4. انشر Hosting والقواعد والفهارس فقط بعد التحقق من قاعدة البيانات المستهدفة، واختبر الروابط العامة. لا تنشر Functions قبل حل شرط Blaze/التكلفة.
+
+## جاهزية بيانات Google Play
+
+يجب إدخال ومراجعة الآتي يدوياً في Play Console:
+- اسم التطبيق والوصف واللغة الافتراضية.
+- البريد وبيانات التواصل الرسمية للمطوّر.
+- رابط سياسة خصوصية عام يعمل دون تسجيل دخول أو حجب جغرافي.
+- رابط خارجي واضح لطلب حذف الحساب والبيانات، إضافة إلى المسار داخل التطبيق. يجب اختبار أن الطلب يُنفّذ فعلياً وأن سياسة الاحتفاظ لا تتعارض مع متطلبات Google.
+- Data safety بدقة وفق البيانات التي يعالجها التطبيق: رقم الهاتف والاسم، بيانات الحساب والمصادقة، تقارير الوقود، الرسائل، بيانات المحفظة، رموز الإشعارات، البلاغات ومراجعتها.
+- تصنيف المحتوى العمري، الفئة المستهدفة، App access وتعليمات حساب المراجع إن احتاج التطبيق تسجيل دخول.
+- أيقونة المتجر، Feature graphic بمقاس 1024×500، ولقطات شاشة فعلية من التطبيق.
+- اختبار حقيقي لعمليات التسجيل والدخول والاستعادة، نشر التقرير وتحديثه، المتابعة والإشعارات، المحادثة العامة والخاصة، المحفظة، البلاغات، حذف الحساب والعمل دون اتصال.
+- توجد قائمة تنفيذ مفصلة للاختبار على هاتف حقيقي في `docs/manual-qa-checklist-ar.md`، تشمل خطوات النجاح والفشل ومعايير القبول.
+- إذا كان حساب المطوّر شخصياً وأُنشئ بعد 13 نوفمبر 2023، فشرط Google الحالي هو اختبار مغلق يضم 12 مختبراً على الأقل يظلون منضمين باستمرار لمدة 14 يوماً قبل التقدم للوصول إلى الإنتاج. تحقّق من نوع الحساب وتاريخ إنشائه في Play Console.
+
+المراجع الرسمية:
+- [متطلبات Target API](https://support.google.com/googleplay/android-developer/answer/11926878)
+- [متطلبات الاختبار للحسابات الشخصية الجديدة](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [متطلبات حذف الحساب والبيانات](https://support.google.com/googleplay/android-developer/answer/13327111)
+
+## تنبيه سياسة المدفوعات
+
+نسخة Release تعطل خيار شحن المحفظة عبر WhatsApp، وهذا يجب أن يبقى معطلاً في نسخة Google Play. لا تضف روابط أو رسائل توجه المستخدم لدفع مقابل رصيد رقمي أو ميزة رقمية خارج نظام Google Play Billing ما لم ينطبق استثناء رسمي مؤكد. راجع سياسة المدفوعات الحالية قبل تفعيل أي بيع أو شحن رقمي.
+
+## معيار إغلاق التجهيز
+
+لا نعتبر المشروع «واقفاً فقط على رفع Google Play» إلا بعد:
+1. حل تعارض Firebase مع شرط صفر تكلفة أو تغيير البنية واعتمادها.
+2. تنفيذ مسار Cloudinary موقّع واختبار رفع صورة فعلية بعد إضافة ضوابط صلاحية المشرف ومعدل الرفع.
+3. نشر واختبار خدمات الخلفية وسياسة حذف الحساب وروابط الخصوصية.
+4. نجاح CI للـ commit النهائي وإنتاج AAB موقّع بالمفتاح النهائي.
+5. اجتياز الاختبار على أجهزة فعلية واستكمال صور المتجر وبيانات Play Console.

@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.MimeTypeMap
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AdItem
@@ -22,8 +21,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
-import com.google.firebase.storage.storage
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -124,24 +121,14 @@ class AdsRepository(
   ): Result<String> {
     return try {
       requireUserId()
-      val mime = context.contentResolver.getType(mediaUri)
-      val ext =
-        MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-          ?: if (mediaType == AdMediaType.VIDEO) "mp4" else "jpg"
-      val fileRef =
-        Firebase.storage.reference
-          .child("ads/${UUID.randomUUID()}.$ext")
-      fileRef.putFile(mediaUri).await()
-      val downloadUrl = fileRef.downloadUrl.await().toString()
-      Result.success(downloadUrl)
+      require(mediaType != AdMediaType.VIDEO) {
+        "رفع الفيديو غير متاح حالياً. يمكن رفع صور JPG أو PNG أو WebP فقط."
+      }
+      Result.success(CloudinaryImageUploader.upload(context, mediaUri))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Result.failure(
-        IllegalStateException(
-          "تعذر رفع الملف إلى Firebase Storage. تأكد من تفعيل Storage في لوحة Firebase أو أدخل رابط HTTPS مباشر للوسائط. (${e.localizedMessage ?: ""})"
-        )
-      )
+      Result.failure(IllegalStateException("تعذر رفع الصورة. ${e.localizedMessage ?: ""}", e))
     }
   }
 
@@ -350,10 +337,9 @@ class AdsRepository(
     operationType: OperationType,
     path: String,
   ) {
-    val firestoreError =
-      generateSequence(error) { it.cause }
-        .filterIsInstance<FirebaseFirestoreException>()
-        .firstOrNull()
+    val firestoreError = generateSequence(error) { it.cause }
+      .filterIsInstance<FirebaseFirestoreException>()
+      .firstOrNull()
     if (firestoreError == null && error is CancellationException) return
     val exceptionToLog = firestoreError ?: (error as? Exception)
     if (exceptionToLog != null && auth.currentUser?.uid == uid) {
@@ -408,8 +394,8 @@ fun openExternalUrlSafely(context: Context, rawUrl: String): Boolean {
   val clean = rawUrl.trim()
   if (
     !clean.startsWith("https://", ignoreCase = true) &&
-      !clean.startsWith("http://", ignoreCase = true) &&
-      !clean.startsWith("tel:", ignoreCase = true)
+    !clean.startsWith("http://", ignoreCase = true) &&
+    !clean.startsWith("tel:", ignoreCase = true)
   ) {
     return false
   }

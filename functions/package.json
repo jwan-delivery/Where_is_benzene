@@ -2,12 +2,12 @@
   "name": "benzene-wain-functions",
   "description": "Secure financial ledger, private chat fee calculation, and 7-day commission exemption Cloud Functions for البنزين وين؟",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
   "scripts": {
-    "check": "node --check index.js && node --check authHelpers.js",
-    "test": "node --test authHelpers.test.js"
+    "check": "node --check index.js && node --check authHelpers.js && node --check deletionHelpers.js",
+    "test": "node --test authHelpers.test.js deletionHelpers.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

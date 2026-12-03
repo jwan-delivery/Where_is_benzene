@@ -4,6 +4,7 @@ const {
   assertSucceeds,
 } = require("@firebase/rules-unit-testing");
 const { test, before, after, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 let testEnv;
@@ -481,6 +482,34 @@ test("Paid Private Chats & Mutual Phone Share Consent: blocks unpaid chats and p
   await assertFails(
     dbC.collection("private_chats").doc(chatId).collection("phone_exchange").doc(USER_A).get()
   );
+
+  // Account deletion must revoke one party's consent and remove exchanged numbers.
+  // Simulate the trusted Cloud Function using Admin privileges.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    const chatRef = adminDb.collection("private_chats").doc(chatId);
+    const batch = adminDb.batch();
+    batch.update(chatRef, {
+      phoneShareConsent: { [USER_A]: "DECLINED", [USER_B]: "APPROVED" },
+      updatedAt: new Date(),
+    });
+    batch.delete(chatRef.collection("phone_exchange").doc(USER_A));
+    batch.delete(chatRef.collection("phone_exchange").doc(USER_B));
+    await batch.commit();
+  });
+
+  // Even with the other user's previous approval still present, the remaining
+  // participant cannot read the deleted account's former number.
+  await assertFails(
+    dbB.collection("private_chats").doc(chatId).collection("phone_exchange").doc(USER_A).get()
+  );
+  // The deleted user's exchanged number is gone, not merely hidden.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const snap = await ctx.firestore()
+      .collection("private_chats").doc(chatId)
+      .collection("phone_exchange").doc(USER_A).get();
+    assert.equal(snap.exists, false);
+  });
 });
 
 test("Custom Claims Admin, dynamic app_config pricing, and append-only admin_audit_logs", async () => {

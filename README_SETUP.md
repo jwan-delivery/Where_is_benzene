@@ -8,6 +8,15 @@
 - **Firestore Database ID**: `ai-studio-android-539492bb-32a9-4305-bde6-38812ebc40cf`
 - **المشرف الافتراضي الأولي**: `msbfki115@gmail.com`
 
+## تنبيه مهم بخصوص التكلفة (يجب حسمه قبل النشر)
+المشروع الحالي مضبوط على قاعدة Firestore مسماة باسم `ai-studio-android-539492bb-32a9-4305-bde6-38812ebc40cf` بدلاً من `(default)`. **كونها مسماة لا يعني وحده أنها مدفوعة**: توضح Firebase أن قاعدة واحدة فقط في المشروع تستفيد من الحصة المجانية، وأن أول قاعدة أُنشئت تستحق الحصة المجانية بغض النظر عن اسمها. إنشاء قواعد إضافية يتطلب ترقية خطة الفوترة. لا نملك حالياً تأكيداً من Firebase Console بأن هذه هي القاعدة الوحيدة/المؤهلة، لذلك يجب فحص ذلك قبل أي تغيير. لا تحذف القاعدة ولا تنقل البيانات عشوائياً.
+
+العائق المؤكد مع شرط صفر تكلفة هو أن التطبيق يعتمد على Firebase Cloud Functions لعمليات أساسية مثل المصادقة برقم الهاتف وكلمة المرور والاستعادة، حذف الحساب، فتح المحادثة الخاصة، وتسوية المحفظة. نشر Cloud Functions يتطلب خطة Blaze وربط حساب فوترة. قد توجد حصة استخدام بلا تكلفة على Blaze، لكن الربط نفسه يخالف شرط عدم إضافة بطاقة/حساب فوترة.
+
+**لم يتم تفعيل أي فوترة أو ربط بطاقة.** إذا كان شرطك عدم ربط وسيلة دفع نهائياً، يلزم إعادة تصميم الوظائف الخادمية واستبدال Cloud Functions بخلفية لا تتطلب Blaze قبل اعتبار المشروع جاهزاً. أما إذا كانت هذه القاعدة هي الأولى/الوحيدة، فيمكن أن تبقى Firestore على الحصة المجانية دون نقلها لمجرد أنها قاعدة مسماة.
+
+روابط التوثيق: [Firebase Cloud Functions billing](https://firebase.google.com/docs/functions/faq-and-troubleshooting) و[Firestore pricing and free database](https://firebase.google.com/docs/firestore/pricing).
+
 ## إعداد Firebase لتطبيق Android
 ملف `app/google-services.json` غير مرفق بالمستودع لأنه يخص إعدادات تطبيق Firebase. قبل تشغيل التطبيق على جهاز أو إصدار نسخة اختبار:
 1. افتح Firebase Console للمشروع `gen-lang-client-0899825922`، ثم إعدادات المشروع وأضف تطبيق Android بمعرّف الحزمة `com.aistudio.benzene.wibzpk` (أو اختر التطبيق المسجل بهذا المعرّف).
@@ -36,18 +45,33 @@
    firebase login
    firebase use gen-lang-client-0899825922
    ```
-2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة (تتضمن فهرس `collectionGroup` على `followed_stations`):
+2. بعد حسم قاعدة البيانات والخطة، انشر القواعد والفهارس والاستضافة. لا تنشر Functions قبل قبول شرط Blaze والفوترة صراحةً:
    ```bash
-   firebase deploy --only functions,firestore:rules,firestore:indexes
+   firebase deploy --only firestore:rules,firestore:indexes,hosting
    ```
-3. لتفعيل رفع صور وفيديوهات الإعلانات مباشرة من الهاتف في لوحة الإدارة، تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922` (يمكن أيضاً إدخال روابط الوسائط مباشرة).
+3. نشر Cloud Functions الحالي منفصل ويتطلب Blaze وحساب فوترة؛ لا تنفّذ `firebase deploy --only functions` ما دام شرط المشروع هو صفر تكلفة.
+4. **تخزين صور المركبات عبر Cloudinary (بدون Firebase Storage):**
+   - المتغير `CLOUDINARY_UPLOAD_PRESET` فارغ افتراضياً، لذلك رفع الصور من التطبيق متوقف حالياً بصورة آمنة. الكود الحالي لا يزال يتوقع unsigned preset إذا تم ضبط المتغير، لكن **لا تضبطه ولا تنشئ preset عام للإنتاج**.
+   - الـ unsigned preset لا يثبت هوية المشرف ولا يقيّد الرفع بمستخدم مسجل؛ اسم السحابة واسم الـ preset موجودان في تطبيق العميل ويمكن لأي طرف استخدامهما إذا تم نشر الـ preset. تحديد الصيغ والحجم والمجلد يقلل الضرر لكنه لا يمنع إساءة الرفع أو استهلاك الحصة.
+   - لا تضع API Secret داخل التطبيق مطلقاً. قبل تفعيل الرفع من التطبيق، نحتاج استبدال المسار الحالي بمسار رفع موقّع من جهة موثوقة يتحقق من صلاحية المشرف ويضع حدوداً لمعدل الرفع.
+   - اسم السحابة الافتراضي هو `wksrx23n` والمجلدات المحجوزة هي `benzene/vehicles` و`benzene/drivers`. لا ترفع صور السائقين عبر مسار عام.
+   - إلى أن يكتمل الرفع الموقّع، اعتبر رفع الصور من داخل التطبيق غير جاهز للإنتاج. يمكن للمشرف استخدام Cloudinary Console يدوياً عند الحاجة، ثم حفظ رابط الصورة بعد مراجعتها.
+   - التطبيق يرفض رفع الفيديو من مسار رفع الملفات حالياً، ولا يحتاج Firebase Storage لرفع الصور.
 
 ## التحقق والاختبار المحلي
-- قواعد أمان Firestore:
+- اختبارات قواعد Firestore وStorage عبر المحاكيات (الأمر يشغّل المحاكيات تلقائياً):
   ```bash
-  FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+  npm install
+  npm run test:rules
   ```
 - اختبارات الوحدة وبناء التطبيق:
   ```bash
   gradle :app:testDebugUnitTest :app:assembleDebug
   ```
+
+## إعداد Google Play / App Check
+- نسخة Release تستخدم Firebase App Check مع Play Integrity. سجّل تطبيق Android في Firebase App Check واربطه بمشروع Google Cloud، ثم أضف بصمة SHA-256 لشهادة التطبيق/Play App Signing.
+- نزّل `google-services.json` للتطبيق ذي المعرّف `com.aistudio.benzene.wibzpk` وضعه داخل مجلد `app/` محلياً؛ لا ترفعه إلى المستودع العام.
+- لنشر سياسة الخصوصية وحذف الحساب على Firebase Hosting: `firebase deploy --only hosting`. الروابط بعد النشر تكون `/privacy-policy` و`/account-deletion`.
+- ملف رفع Google Play يجب حفظه وكلمات مروره خارج Git. إعدادات CI تدعم الأسرار `ANDROID_UPLOAD_KEYSTORE_BASE64` و`ANDROID_UPLOAD_KEYSTORE_PASSWORD` و`ANDROID_UPLOAD_KEY_PASSWORD` لبناء AAB عند توفرها.
+- For a signed release build in GitHub Actions, also add the secret `GOOGLE_SERVICES_JSON_BASE64` containing the Base64 encoding of the Android `google-services.json`. CI will only build the signed AAB when both Firebase configuration and all upload-signing secrets are present.

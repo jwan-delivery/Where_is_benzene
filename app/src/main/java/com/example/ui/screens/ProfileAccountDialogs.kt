@@ -352,6 +352,7 @@ fun DeleteAccountDialog(
 ) {
   val scope = rememberCoroutineScope()
   var confirmInput by remember { mutableStateOf("") }
+  var currentPasswordInput by remember { mutableStateOf("") }
   var isBusy by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -382,6 +383,24 @@ fun DeleteAccountDialog(
             modifier = Modifier.padding(12.dp),
           )
         }
+        Text(
+          text = "أدخل كلمة مرورك الحالية لتأكيد ملكية الحساب. اترك الحقل فارغاً إذا كان حسابك مرتبطاً بـ Google فقط:",
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        OutlinedTextField(
+          value = currentPasswordInput,
+          onValueChange = {
+            currentPasswordInput = it.take(128)
+            errorText = null
+          },
+          label = { Text("كلمة المرور الحالية") },
+          leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+          visualTransformation = PasswordVisualTransformation(),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("delete_account_password_input"),
+        )
         Text(
           text = "للتأكيد النهائي، اكتب كلمة «حذف» في الحقل التالي:",
           style = MaterialTheme.typography.bodyMedium,
@@ -414,7 +433,7 @@ fun DeleteAccountDialog(
           errorText = null
           isBusy = true
           scope.launch {
-            val res = phoneAuthRepository.requestAccountDeletion(trimmed)
+            val res = phoneAuthRepository.requestAccountDeletion(currentPasswordInput, trimmed)
             isBusy = false
             res
               .onSuccess { onDeleted() }

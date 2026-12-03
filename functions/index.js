@@ -12,6 +12,14 @@ const {
   generateRecoveryCode,
   generateBwCode,
 } = require("./authHelpers");
+const {
+  processQueryInPages,
+  createDeletionAlias,
+  buildPhoneShareRevocationPatch,
+  buildDeletedReportPatch,
+  buildDeletedLedgerPatch,
+  buildDeletedReportFlagPatch,
+} = require("./deletionHelpers");
 
 initializeApp();
 
@@ -877,86 +885,266 @@ exports.requestAccountDeletion = onCall(
     if (!request.auth || !request.auth.uid) {
       throw new HttpsError("unauthenticated", "يجب تسجيل الدخول أولاً.");
     }
+
     const uid = request.auth.uid;
     const data = request.data || {};
     const password = typeof data.password === "string" ? data.password : "";
+    const confirmationText =
+      typeof data.confirmationText === "string" ? data.confirmationText.trim() : "";
+
+    if (confirmationText !== "حذف" && confirmationText.toUpperCase() !== "DELETE") {
+      throw new HttpsError("invalid-argument", "يرجى كتابة كلمة «حذف» لتأكيد العملية.");
+    }
 
     const credRef = db.collection("auth_credentials").doc(uid);
     const userRef = db.collection("users").doc(uid);
     const [credSnap, userSnap] = await Promise.all([credRef.get(), userRef.get()]);
+    const credential = credSnap.exists ? credSnap.data() || {} : {};
+    const user = userSnap.exists ? userSnap.data() || {} : {};
 
-    if (credSnap.exists && credSnap.data().passwordHash) {
-      if (!verifySecretScrypt(password, credSnap.data().passwordHash)) {
-        throw new HttpsError("permission-denied", "كلمة المرور غير صحيحة لتأكيد حذف الحساب.");
+    // Phone/password accounts must prove the current password. Google-only
+    // accounts must have authenticated recently. A missing profile is allowed
+    // so a partially completed deletion can be retried safely.
+    if (credential.passwordHash) {
+      if (!verifySecretScrypt(password, credential.passwordHash)) {
+        throw new HttpsError("permission-denied", "كلمة المرور الحالية غير صحيحة.");
+      }
+    } else if (userSnap.exists || credSnap.exists) {
+      const authTimeMs = Number(request.auth.token && request.auth.token.auth_time || 0) * 1000;
+      if (!authTimeMs || Date.now() - authTimeMs > 5 * 60 * 1000) {
+        throw new HttpsError(
+          "failed-precondition",
+          "لأمان حسابك، سجّل الدخول من جديد ثم أعد طلب الحذف."
+        );
       }
     }
 
-    const user = userSnap.exists ? userSnap.data() || {} : {};
+    const deletionAlias = createDeletionAlias(uid);
     const parsedPhone = normalizeSudanesePhone(user.phoneNumber || "");
+    const canonicalPhone =
+      (parsedPhone && parsedPhone.canonical) ||
+      (typeof credential.canonicalPhone === "string" &&
+      /^249[0-9]{9}$/.test(credential.canonicalPhone)
+        ? credential.canonicalPhone
+        : "");
 
-    // 1. Delete auth credentials & phone index & subcollections
-    const deletes = [credRef.delete().catch(() => {})];
-    if (parsedPhone) {
-      deletes.push(db.collection("phone_index").doc(parsedPhone.canonical).delete().catch(() => {}));
-    }
-    for (const sub of ["private", "followed_stations", "fcm_tokens", "activity"]) {
-      const subSnap = await userRef.collection(sub).limit(100).get();
-      subSnap.forEach((d) => deletes.push(d.ref.delete().catch(() => {})));
-    }
-    await Promise.all(deletes);
+    // 1. Revoke consent and delete both exchanged numbers in every paid chat.
+    const privateChatsQuery = db
+      .collection("private_chats")
+      .where("participantIds", "array-contains", uid);
+    await processQueryInPages(privateChatsQuery, 100, async (chatDocs) => {
+      for (const chatDoc of chatDocs) {
+        const chatRef = chatDoc.ref;
+        const patch = buildPhoneShareRevocationPatch(chatDoc.data() || {}, uid, deletionAlias);
+        patch.phoneRequestedBy = FieldValue.delete();
+        patch.updatedAt = FieldValue.serverTimestamp();
 
-    // 2. Anonymize public reports (keep station stats intact, strip personal identity)
-    const reportsSnap = await db.collection("reports").where("userId", "==", uid).limit(200).get();
-    if (!reportsSnap.empty) {
+        const exchangeSnap = await chatRef.collection("phone_exchange").limit(10).get();
+        const batch = db.batch();
+        batch.update(chatRef, patch);
+        exchangeSnap.docs.forEach((exchangeDoc) => batch.delete(exchangeDoc.ref));
+        await batch.commit();
+
+        // The remaining participant keeps their own messages and the paid-chat record.
+        const messagesQuery = chatRef.collection("messages").where("senderId", "==", uid);
+        await processQueryInPages(messagesQuery, 400, async (messageDocs) => {
+          const messageBatch = db.batch();
+          messageDocs.forEach((messageDoc) => messageBatch.delete(messageDoc.ref));
+          await messageBatch.commit();
+        });
+      }
+    });
+
+    // Remove orphaned phone-exchange documents too.
+    const phoneExchangeQuery = db
+      .collectionGroup("phone_exchange")
+      .where("ownerUid", "==", uid);
+    await processQueryInPages(phoneExchangeQuery, 400, async (exchangeDocs) => {
       const batch = db.batch();
-      reportsSnap.forEach((doc) => {
+      exchangeDocs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    });
+
+    // 2. Delete every page of the user's private subcollections.
+    for (const sub of ["private", "followed_stations", "fcm_tokens", "activity"]) {
+      await processQueryInPages(userRef.collection(sub), 400, async (subDocs) => {
+        const batch = db.batch();
+        subDocs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      });
+    }
+
+    // Remove the phone index only if it still belongs to this account.
+    if (canonicalPhone) {
+      const phoneIndexRef = db.collection("phone_index").doc(canonicalPhone);
+      const phoneIndexSnap = await phoneIndexRef.get();
+      if (phoneIndexSnap.exists && phoneIndexSnap.data().uid === uid) {
+        await phoneIndexRef.delete();
+      }
+    }
+
+    // Remove the unique BW-code lookup only if it still points to this account.
+    const bwUserCode =
+      typeof user.bwUserCode === "string" && /^BW-[0-9]{6}$/.test(user.bwUserCode)
+        ? user.bwUserCode
+        : "";
+    if (bwUserCode) {
+      const bwCodeRef = db.collection("bw_codes").doc(bwUserCode);
+      const bwCodeSnap = await bwCodeRef.get();
+      if (bwCodeSnap.exists && bwCodeSnap.data().uid === uid) {
+        await bwCodeRef.delete();
+      }
+    }
+
+    // Recovery requests may contain the raw phone number and account name.
+    const recoveryQueries = [];
+    if (canonicalPhone) {
+      recoveryQueries.push(
+        db.collection("recovery_requests").where("canonicalPhone", "==", canonicalPhone),
+      );
+    }
+    recoveryQueries.push(
+      db.collection("recovery_requests").where("targetUserId", "==", uid),
+    );
+    for (const recoveryQuery of recoveryQueries) {
+      await processQueryInPages(recoveryQuery, 400, async (requestDocs) => {
+        const batch = db.batch();
+        requestDocs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      });
+    }
+
+    // 3. De-identify every public report while preserving station statistics.
+    const reportsQuery = db.collection("reports").where("userId", "==", uid);
+    await processQueryInPages(reportsQuery, 400, async (reportDocs) => {
+      const batch = db.batch();
+      reportDocs.forEach((doc) => {
         batch.update(doc.ref, {
-          authorName: "مستخدم محذوف",
-          authorPhotoUrl: FieldValue.delete(),
+          ...buildDeletedReportPatch(deletionAlias),
           updatedAt: FieldValue.serverTimestamp(),
         });
       });
       await batch.commit();
-    }
 
-    // 3. Preserve financial records (wallet_ledger & private_chats) detached/anonymized
-    const relatedLedgerSnap = await db
+      // Notifications belong to their recipients, but must not keep quoting
+      // the deleted author's name after the related report is anonymized.
+      for (const reportDoc of reportDocs) {
+        const reportNotifications = db
+          .collection("notifications")
+          .where("reportId", "==", reportDoc.id);
+        await processQueryInPages(reportNotifications, 400, async (notificationDocs) => {
+          const notificationBatch = db.batch();
+          notificationDocs.forEach((notificationDoc) => {
+            notificationBatch.update(notificationDoc.ref, {
+              title: "تحديث بشأن محطة وقود",
+              body: "تم تحديث تقرير المحطة. افتح التطبيق للاطلاع على أحدث المعلومات.",
+            });
+          });
+          await notificationBatch.commit();
+        });
+      }
+    });
+
+    // Remove the deleted user's station messages and report-event messages.
+    const stationMessagesQuery = db
+      .collectionGroup("messages")
+      .where("userId", "==", uid);
+    await processQueryInPages(stationMessagesQuery, 400, async (messageDocs) => {
+      const batch = db.batch();
+      messageDocs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    });
+
+    // Preserve financial amounts, but replace account identifiers and names.
+    const ownedLedgerQuery = db.collection("wallet_ledger").where("userId", "==", uid);
+    await processQueryInPages(ownedLedgerQuery, 400, async (ledgerDocs) => {
+      const batch = db.batch();
+      ledgerDocs.forEach((doc) => {
+        batch.update(doc.ref, buildDeletedLedgerPatch(doc.data() || {}, uid, deletionAlias));
+      });
+      await batch.commit();
+    });
+
+    const relatedLedgerQuery = db
       .collection("wallet_ledger")
-      .where("relatedUserId", "==", uid)
-      .limit(200)
-      .get();
-    if (!relatedLedgerSnap.empty) {
+      .where("relatedUserId", "==", uid);
+    await processQueryInPages(relatedLedgerQuery, 400, async (ledgerDocs) => {
       const batch = db.batch();
-      relatedLedgerSnap.forEach((doc) => {
-        batch.update(doc.ref, { relatedUserName: "مستخدم محذوف" });
+      ledgerDocs.forEach((doc) => {
+        batch.update(doc.ref, buildDeletedLedgerPatch(doc.data() || {}, uid, deletionAlias));
       });
       await batch.commit();
-    }
+    });
 
-    const chatsSnap = await db
-      .collection("private_chats")
-      .where("participantIds", "array-contains", uid)
-      .limit(100)
-      .get();
-    if (!chatsSnap.empty) {
+    // Remove pending top-ups; keep completed financial records anonymized.
+    const topUpsQuery = db.collection("topup_requests").where("userId", "==", uid);
+    await processQueryInPages(topUpsQuery, 400, async (topUpDocs) => {
       const batch = db.batch();
-      chatsSnap.forEach((doc) => {
-        batch.update(doc.ref, { [`participantNames.${uid}`]: "مستخدم محذوف" });
+      topUpDocs.forEach((doc) => {
+        const topUp = doc.data() || {};
+        if (topUp.status === "PENDING") {
+          batch.delete(doc.ref);
+        } else {
+          batch.update(doc.ref, {
+            userId: deletionAlias,
+            userName: "مستخدم محذوف",
+            bwUserCode: FieldValue.delete(),
+            whatsappNumber: FieldValue.delete(),
+            phoneNumber: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
       });
       await batch.commit();
-    }
+    });
 
-    // 4. Write audit trail of deletion (non-PII) & delete user profile + Auth record
-    await db.collection("account_deletion_logs").doc().set({
-      deletedUid: uid,
-      bwUserCode: user.bwUserCode || "",
+    const reportFlagsQuery = db.collection("report_flags").where("reporterId", "==", uid);
+    await processQueryInPages(reportFlagsQuery, 400, async (flagDocs) => {
+      const batch = db.batch();
+      flagDocs.forEach((doc) => {
+        batch.update(doc.ref, {
+          ...buildDeletedReportFlagPatch(deletionAlias),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+      await batch.commit();
+    });
+
+    const notificationsQuery = db.collection("notifications").where("userId", "==", uid);
+    await processQueryInPages(notificationsQuery, 400, async (notificationDocs) => {
+      const batch = db.batch();
+      notificationDocs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    });
+
+    // 4. Keep only a pseudonymous deletion audit record; remove credentials/profile.
+    await db.collection("account_deletion_logs").doc(deletionAlias).set({
+      deletedUidHash: deletionAlias,
       walletBalanceAtDeletionSdg: Number(user.walletBalanceSdg || 0),
       financialRecordsPreserved: true,
       deletedAt: FieldValue.serverTimestamp(),
     });
 
-    await userRef.delete().catch(() => {});
-    await getAuth().deleteUser(uid);
+    const adminAuditQuery = db.collection("admin_audit_logs").where("adminUid", "==", uid);
+    await processQueryInPages(adminAuditQuery, 400, async (auditDocs) => {
+      const batch = db.batch();
+      auditDocs.forEach((doc) => {
+        batch.update(doc.ref, {
+          adminUid: deletionAlias,
+          adminName: "مستخدم محذوف",
+          adminEmail: FieldValue.delete(),
+        });
+      });
+      await batch.commit();
+    });
+
+    if (credSnap.exists) await credRef.delete();
+    if (userSnap.exists) await userRef.delete();
+    await db.collection("admins").doc(uid).delete().catch(() => {});
+
+    await getAuth().deleteUser(uid).catch((error) => {
+      if (error && error.code !== "auth/user-not-found") throw error;
+    });
 
     return { success: true };
   }

@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && (
+          ('admin' in request.auth.token && request.auth.token.admin == true)
+          || (
+            'email_verified' in request.auth.token
+            && request.auth.token.email_verified == true
+            && 'email' in request.auth.token
+            && request.auth.token.email == 'msbfki115@gmail.com'
+          )
+        );
+    }
+
+    function isValidAdMedia() {
+      return request.resource != null
+        && (
+          (
+            request.resource.contentType.matches('image/(jpeg|png|webp)')
+            && request.resource.size <= 10 * 1024 * 1024
+          )
+          || (
+            request.resource.contentType.matches('video/(mp4|webm|quicktime)')
+            && request.resource.size <= 50 * 1024 * 1024
+          )
+        );
+    }
+
+    // Cloud Storage rules expose read/write methods. A null request.resource
+    // identifies a delete; uploads and metadata updates must pass media checks.
+    match /ads/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && (request.resource == null || isValidAdMedia());
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

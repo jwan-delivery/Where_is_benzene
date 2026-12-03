@@ -336,7 +336,7 @@ fun AuthScreen(
               modifier = Modifier.fillMaxWidth().testTag("register_confirm_password_input"),
             )
             Text(
-              text = "بدون التحقق برسائل SMS — ستستلم رمز استعادة خاص بحسابك فور التسجيل.",
+              text = "لا يتم التحقق من ملكية رقم الهاتف برسالة SMS في هذه النسخة. أدخل رقمك الذي تملكه وتستخدمه بنفسك؛ رمز الاستعادة مخصص لكلمة المرور ولا يثبت ملكية الرقم.",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

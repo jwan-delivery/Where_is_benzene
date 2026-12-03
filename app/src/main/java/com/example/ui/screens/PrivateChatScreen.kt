@@ -576,7 +576,7 @@ private fun ApprovePhoneShareDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "لن يظهر رقم هاتفك للطرف الآخر إلا إذا وافق هو أيضاً بشكل صريح. يمكنك إلغاء المشاركة أو رفضها في أي وقت.",
+          text = "لن يظهر رقم هاتفك للطرف الآخر إلا إذا وافق هو أيضاً بشكل صريح. يمكنك إلغاء المشاركة أو رفضها في أي وقت. التطبيق لا يتحقق من الرقم برسالة SMS؛ تأكد أن الرقم يخصك وصحيح قبل مشاركته.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
