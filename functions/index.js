@@ -952,6 +952,45 @@ exports.requestAccountDeletion = onCall(
       }
     }
 
+    // Remove user-targeted notifications and recovery requests so they do not
+    // retain the deleted account's phone number or private recovery metadata.
+    const notificationsQuery = db.collection("notifications").where("userId", "==", uid);
+    await processQueryInPages(notificationsQuery, 400, async (notificationDocs) => {
+      const batch = db.batch();
+      notificationDocs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    });
+
+    const recoveryQueries = [
+      db.collection("recovery_requests").where("targetUserId", "==", uid),
+    ];
+    if (canonicalPhone) {
+      recoveryQueries.push(
+        db.collection("recovery_requests").where("canonicalPhone", "==", canonicalPhone),
+      );
+    }
+    for (const recoveryQuery of recoveryQueries) {
+      await processQueryInPages(recoveryQuery, 400, async (recoveryDocs) => {
+        const batch = db.batch();
+        recoveryDocs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      });
+    }
+
+    // Keep the financial request history, but remove the account's display name
+    // and public BW code from all top-up requests.
+    const topUpQuery = db.collection("topup_requests").where("userId", "==", uid);
+    await processQueryInPages(topUpQuery, 400, async (topUpDocs) => {
+      const batch = db.batch();
+      topUpDocs.forEach((doc) => {
+        batch.update(doc.ref, {
+          userName: "مستخدم محذوف",
+          bwUserCode: FieldValue.delete(),
+        });
+      });
+      await batch.commit();
+    });
+
     // 3. Anonymize ALL public reports, not only the first 200.
     const reportsQuery = db.collection("reports").where("userId", "==", uid);
     await processQueryInPages(reportsQuery, 400, async (reportDocs) => {
@@ -981,14 +1020,30 @@ exports.requestAccountDeletion = onCall(
     // 4. Write audit trail of deletion (non-PII) & delete user profile + Auth record
     await db.collection("account_deletion_logs").doc().set({
       deletedUid: uid,
-      bwUserCode: user.bwUserCode || "",
       walletBalanceAtDeletionSdg: Number(user.walletBalanceSdg || 0),
       financialRecordsPreserved: true,
       deletedAt: FieldValue.serverTimestamp(),
     });
 
+    // Remove server-side credentials and role/index documents as well as the
+    // profile. Do not leave a reusable BW-code mapping pointing to a deleted UID.
+    await Promise.all([
+      credRef.delete().catch(() => {}),
+      db.collection("admins").doc(uid).delete(),
+    ]);
+    const bwCode = typeof user.bwUserCode === "string" ? user.bwUserCode : "";
+    if (/^BW-[0-9]{6}$/.test(bwCode)) {
+      const bwRef = db.collection("bw_codes").doc(bwCode);
+      const bwSnap = await bwRef.get();
+      if (bwSnap.exists && bwSnap.data().uid === uid) {
+        await bwRef.delete();
+      }
+    }
+
     await userRef.delete().catch(() => {});
-    await getAuth().deleteUser(uid);
+    await getAuth().deleteUser(uid).catch((error) => {
+      if (error && error.code !== "auth/user-not-found") throw error;
+    });
 
     return { success: true };
   }
