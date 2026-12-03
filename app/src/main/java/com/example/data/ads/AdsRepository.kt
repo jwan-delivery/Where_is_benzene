@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.MimeTypeMap
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AdItem
@@ -22,9 +21,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
-import com.google.firebase.storage.StorageMetadata
-import com.google.firebase.storage.storage
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -125,44 +121,14 @@ class AdsRepository(
   ): Result<String> {
     return try {
       requireUserId()
-      val mime = context.contentResolver.getType(mediaUri)?.lowercase()
-        ?: throw IllegalArgumentException("تعذر تحديد نوع الملف، جرّب اختيار الملف من معرض الهاتف.")
-
-      val allowedMimeTypes =
-        if (mediaType == AdMediaType.VIDEO) {
-          setOf("video/mp4", "video/webm", "video/quicktime")
-        } else {
-          setOf("image/jpeg", "image/png", "image/webp")
-        }
-      require(mime in allowedMimeTypes) {
-        "صيغة الملف غير مدعومة. الصور: JPEG أو PNG أو WebP. الفيديو: MP4 أو WebM أو MOV."
+      require(mediaType != AdMediaType.VIDEO) {
+        "رفع الفيديو غير متاح حالياً. يمكن رفع صور JPG أو PNG أو WebP فقط."
       }
-
-      val maxSizeBytes =
-        if (mediaType == AdMediaType.VIDEO) 50L * 1024 * 1024 else 10L * 1024 * 1024
-      val reportedSize =
-        context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { it.length } ?: -1L
-      require(reportedSize != 0L) { "الملف المختار فارغ." }
-      require(reportedSize <= 0L || reportedSize <= maxSizeBytes) {
-        if (mediaType == AdMediaType.VIDEO) "حجم الفيديو يجب ألا يتجاوز 50 ميجابايت."
-        else "حجم الصورة يجب ألا يتجاوز 10 ميجابايت."
-      }
-
-      val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-        ?: throw IllegalArgumentException("تعذر تحديد امتداد الملف.")
-      val fileRef = Firebase.storage.reference.child("ads/${UUID.randomUUID()}.$ext")
-      val metadata = StorageMetadata.Builder().setContentType(mime).build()
-      fileRef.putFile(mediaUri, metadata).await()
-      val downloadUrl = fileRef.downloadUrl.await().toString()
-      Result.success(downloadUrl)
+      Result.success(CloudinaryImageUploader.upload(context, mediaUri))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Result.failure(
-        IllegalStateException(
-          "تعذر رفع الملف إلى Firebase Storage. تأكد من تفعيل Storage وأن حسابك مشرف، أو أدخل رابط HTTPS مباشر للوسائط. (${e.localizedMessage ?: ""})"
-        )
-      )
+      Result.failure(IllegalStateException("تعذر رفع الصورة. ${e.localizedMessage ?: ""}", e))
     }
   }
 
