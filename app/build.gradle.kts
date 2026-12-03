@@ -9,7 +9,7 @@ plugins {
 }
 
 val cloudinaryCloudName = (System.getenv("CLOUDINARY_CLOUD_NAME") ?: "wksrx23n").replace("\\", "\\\\").replace("\"", "\\\"")
-val cloudinaryUploadPreset = System.getenv("CLOUDINARY_UPLOAD_PRESET").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+val cloudinaryUploadPreset = (System.getenv("CLOUDINARY_UPLOAD_PRESET") ?: "benzene_vehicles_unsigned").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
   namespace = "com.example"
