@@ -3,7 +3,6 @@ package com.example.data.ads
 import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
-import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
