@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   cloud-functions:
@@ -16,10 +20,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22 (Firebase Functions runtime)
         uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: "22"
+      - name: Install function dependencies
+        run: npm install --no-audit --no-fund
       - name: Check JavaScript syntax
         run: npm run check
       - name: Run auth helper tests
@@ -28,19 +34,19 @@ jobs:
   firestore-rules:
     name: Firestore security rules tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Java
+      - name: Set up Java 21 (Firebase Emulator requirement)
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
-      - name: Set up Node.js
+          java-version: "21"
+      - name: Set up Node.js 24.12
         uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "24.12.0"
       - name: Install test dependencies
         run: npm install --no-audit --no-fund
       - name: Run Firestore security rules tests in the emulator

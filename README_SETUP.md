@@ -38,7 +38,7 @@
    ```
 2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة (تتضمن فهرس `collectionGroup` على `followed_stations`):
    ```bash
-   firebase deploy --only functions,firestore:rules,firestore:indexes
+   firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
    ```
 3. لتفعيل رفع صور وفيديوهات الإعلانات مباشرة من الهاتف في لوحة الإدارة، تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922` (يمكن أيضاً إدخال روابط الوسائط مباشرة).
 
@@ -51,3 +51,10 @@
   ```bash
   gradle :app:testDebugUnitTest :app:assembleDebug
   ```
+
+ 
+## إعداد Google Play / App Check
+- نسخة Release تستخدم Firebase App Check مع Play Integrity. سجّل تطبيق Android في Firebase App Check واربطه بمشروع Google Cloud، ثم أضف بصمة SHA-256 لشهادة التطبيق/Play App Signing.
+- نزّل `google-services.json` للتطبيق ذي المعرّف `com.aistudio.benzene.wibzpk` وضعه في مجلد `app/` محلياً؛ لا ترفعه إلى المستودع العام.
+- لنشر سياسة الخصوصية وحذف الحساب على Firebase Hosting: `firebase deploy --only hosting`. الروابط بعد النشر تكون `/privacy-policy` و`/account-deletion`.
+- ملف رفع Google Play يجب حفظه وكلمات مروره خارج Git. إعدادات CI تدعم الأسرار `ANDROID_UPLOAD_KEYSTORE_BASE64` و`ANDROID_UPLOAD_KEYSTORE_PASSWORD` و`ANDROID_UPLOAD_KEY_PASSWORD` لبناء AAB عند توفرها.

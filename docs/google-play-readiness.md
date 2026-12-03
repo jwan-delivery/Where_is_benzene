@@ -1,39 +1,67 @@
-# Google Play Readiness Checklist — البنزين وين؟ (Where Is The Benzene?)
+# Google Play Release Checklist — البنزين وين؟
 
-## 1. App Identity & Manifest Audit
-- **Application ID**: `com.aistudio.benzene.wibzpk` (`namespace = "com.example"`)
-- **App Name**: `البنزين وين؟` (<= 30 chars, clean, no emojis/buzzwords)
-- **Permissions declared (`AndroidManifest.xml`)**:
-  - `INTERNET` (normal)
-  - `ACCESS_NETWORK_STATE` (normal)
-  - `POST_NOTIFICATIONS` (runtime requested in `SettingsProfileScreen` / `StationDetailScreen`)
-  - Zero prohibited broad storage permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`); ad media picker uses Android Photo Picker (`PickVisualMedia`).
-- **SDK Levels (`app/build.gradle.kts`)**: `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36` (meets Google Play API level requirement).
+آخر مراجعة للمشروع: 3 ديسمبر 2026.
 
-## 2. Payments & Google Play Billing Compliance Review
-- **Risk Identified**: Directing users inside a Google Play distributed app to purchase in-app digital credits/wallet balance via an external WhatsApp transfer flow violates Google Play Payments policy for digital in-app access (such as unlocking private chats).
-- **Mitigation Implemented in Code**:
-  - `BuildConfig.ENABLE_EXTERNAL_WHATSAPP_TOPUP` is set to `false` in `release` (`app/build.gradle.kts`) and `true` in `debug`, combined with `appConfig.whatsappTopupEnabled`.
-  - In `release` builds, external WhatsApp top-up buttons in `WalletScreen.kt` and `UnlockPrivateChatDialog` (`StatusComponents.kt`) are disabled and replaced with a Play-compliant notice.
-- **Recommended Compliant Monetization Paths for Production Play Store**:
-  1. Integrate **Google Play Billing Library (`com.android.billingclient:billing-ktx`)** for consumable wallet credit packs (where supported by local Play Console merchant availability), OR
-  2. Offer private inquiry access strictly via earned community contribution points (publishing verified reports) without external off-platform top-up prompts in the Play Store binary.
+## ما تم ضبطه داخل المستودع
+- إعداد CI لاختبارات Android وبناء APK تجريبي، مع إنشاء debug keystore مؤقت داخل GitHub Actions بدلاً من الاعتماد على ملف مستبعد من Git.
+- إضافة بناء AAB موقّع اختيارياً في CI عند توفير أسرار مفتاح الرفع.
+- تحديث اختبارات قواعد Firestore لاستخدام Java 21 أو أحدث وNode.js 24.12 أو أحدث بما يتوافق مع متطلبات Firebase CLI ونسخة rules-unit-testing المثبتة.
+- ضبط Firebase Functions على Node.js 22 بدلاً من Node.js 20.
+- استخدام Firebase App Check مع Play Integrity في نسخ Release، والإبقاء على Debug provider لنسخ Debug.
+- إعداد Firebase Hosting لنشر صفحات السياسات والحذف الموجودة داخل مجلد docs.
+- تعطيل Android Auto Backup لتفادي نسخ بيانات التطبيق الحساسة تلقائياً إلى نسخ احتياطية النظام.
+- تجهيز صفحات سياسة الخصوصية وحذف الحساب للنشر عبر Firebase Hosting.
 
-## 3. Data Safety Matrix (Play Console Declaration Guide)
-| Data Type | Collected | Purpose | Shared with 3P | Ephemeral / Encrypted | Deletable |
-|---|---|---|---|---|---|
-| Name (`displayName`) | Yes | Account management, community attribution | No (shown in-app reports/chat) | TLS + Encrypted at rest | Yes (In-app + Web) |
-| Phone number (`phoneNumber`) | Yes | Login, deduplication, optional consented chat share | Only to chat partner upon explicit mutual consent | TLS + Keystore local session | Yes (In-app + Web) |
-| Vehicle type (`vehicleType`) | Yes | User account metadata | Admin view only | TLS | Yes |
-| User ID (`BW-XXXXXX` & Firebase UID) | Yes | App functionality, ledger integrity | No | TLS | Anonymized in financial ledger if needed |
-| Email / Google ID (Optional) | Optional | Optional Google Sign-In / linking | No | TLS | Yes |
-| App Activity & User Content (Reports, Chat) | Yes | Core community functionality, moderation | Moderation triage via Firebase AI Logic if flagged | TLS | Account deletion removes profile; reports/ledger anonymized |
-| Device / App tokens (FCM Token) | Optional | Fuel alert push notifications | No | TLS | Deleted on account deletion |
+## إعدادات التطبيق
+- Application ID: `com.aistudio.benzene.wibzpk` — يجب عدم تغييره بعد إنشاء التطبيق في Play Console.
+- App name: `البنزين وين؟`.
+- minSdk: 24.
+- compileSdk / targetSdk: 36.
+- الأذونات: INTERNET وACCESS_NETWORK_STATE وPOST_NOTIFICATIONS فقط في Manifest الحالي؛ لا توجد أذونات تخزين واسعة.
+- اختيار الصور يستخدم Android Photo Picker.
+- رقم الإصدار الحالي 1 / 1.0؛ يجب رفع versionCode لكل إصدار لاحق.
 
-- **Account Deletion URL to host from `/docs/account-deletion.html`**: Host via Firebase Hosting or GitHub Pages and enter that HTTPS URL in Play Console -> App content -> Data safety -> Account deletion URL.
-- **Privacy Policy URL to host from `/docs/privacy-policy.html`**: Enter HTTPS URL in Play Console -> App content -> Privacy policy.
+## خطوات لازمة في Firebase Console قبل اختبار النسخة الحقيقية
+1. تنزيل `google-services.json` لتطبيق Android ذي package name `com.aistudio.benzene.wibzpk` ووضعه في `app/google-services.json`. لا ترفع هذا الملف إلى مستودع عام.
+2. تفعيل طرق المصادقة المستخدمة، والتحقق من إعدادات Cloud Functions وFirestore وStorage وFCM.
+3. في Firebase App Check: تسجيل تطبيق Android مع Play Integrity، وربط مشروع Google Cloud المناسب وتسجيل SHA-256 لشهادة Play App Signing / شهادة الرفع حسب تعليمات Firebase.
+4. نشر الدوال والقواعد والفهارس والاستضافة بعد مراجعة المشروع الصحيح:
+   ```bash
+   firebase use gen-lang-client-0899825922
+   firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
+   ```
+5. راقب مقاييس App Check أولاً، ثم فعّل Enforcement للخدمات واحدة تلو الأخرى بعد التأكد من أن طلبات التطبيق الحقيقية تحمل رموزاً صالحة.
 
-## 4. Build & Pre-Submission Verification
-- **ProGuard / R8 rules (`app/proguard-rules.pro`)**: Configured for `@Keep` data models, Firebase Auth/Firestore/AppCheck/Storage/Messaging, Credential Manager, Media3, and Coroutines.
-- **Upload Keystore**: `app/build.gradle.kts` references `KEYSTORE_PATH` env var or `my-upload-key.jks` (`keyAlias = "upload"`). Provide your Google Play upload keystore via environment variables or CI secrets when generating the signed `.aab` (`gradle :app:bundleRelease`).
-- **Pre-Launch Tests**: Run closed testing track on Google Play Console with a reviewer test account (or provide a phone+password test credential in Play Console App Access instructions).
+## مفتاح رفع Google Play
+- أنشئ Upload key محفوظاً خارج المستودع مع نسخة احتياطية آمنة. لا ترسل المفتاح أو كلمات مروره في المحادثة ولا ترفعها إلى Git.
+- لبناء AAB محلياً استخدم المتغيرات `KEYSTORE_PATH`, `STORE_PASSWORD`, و`KEY_PASSWORD` ثم نفّذ:
+  ```bash
+  gradle :app:bundleRelease
+  ```
+- لتفعيل بناء AAB في GitHub Actions أضف Secrets التالية إلى المستودع:
+  - `ANDROID_UPLOAD_KEYSTORE_BASE64`
+  - `ANDROID_UPLOAD_KEYSTORE_PASSWORD`
+  - `ANDROID_UPLOAD_KEY_PASSWORD`
+- يعتمد إعداد Gradle الحالي على alias باسم `upload`. يجب أن يطابق alias الموجود داخل ملف JKS.
+
+## مراجعة سياسة الدفع
+- نسخة Release تعطل شحن المحفظة عبر WhatsApp داخل التطبيق.
+- لا تضف في إصدار Play Store رابطاً أو تعليمات توجه المستخدم إلى دفع خارجي مقابل رصيد رقمي أو فتح محادثة رقمية داخل التطبيق.
+- إذا قررت بيع أرصدة رقمية أو مزايا رقمية لاحقاً، راجع سياسة Google Play Billing الحالية وادمج Google Play Billing حيث ينطبق قبل تفعيل البيع.
+- لا تختبر إطلاقاً بإظهار أزرار شحن خارجي في نسخة الإنتاج.
+
+## تجهيز صفحة المتجر والمراجعة
+- استضافة سياسة الخصوصية من `/privacy-policy` وصفحة حذف الحساب من `/account-deletion`، ثم إدخال رابط HTTPS لكل صفحة في Play Console.
+- إكمال Data safety حسب البيانات الفعلية، بما فيها بيانات الحساب والهاتف والتقارير والمحادثات وبيانات المحفظة ورموز الإشعارات ومعالجة البلاغات عبر Firebase / Gemini.
+- إكمال Content rating وTarget audience وApp access وتعليمات حساب المراجع إن احتاجت المراجعة تسجيل الدخول.
+- تجهيز أيقونة المتجر وFeature graphic ولقطات شاشة حقيقية من التطبيق ووصف عربي دقيق.
+- تشغيل اختبارات داخلية على أجهزة فعلية، خصوصاً إنشاء الحساب، تسجيل الدخول، النشر، التأكيدات، الحجز/المحادثات، الإشعارات، المحفظة، حذف الحساب والعمل عند انقطاع الشبكة.
+- إذا كان حساب المطور شخصياً وخاضعاً لشرط الاختبار المغلق، أكمل فترة الاختبار وعدد المختبرين المطلوبين في Play Console قبل التقديم للإنتاج.
+
+## أشياء لا يمكن إكمالها من المستودع وحده
+- ملف `google-services.json` وإعدادات Firebase الفعلية.
+- تفعيل Play Integrity وSHA-256 في Firebase وGoogle Cloud.
+- مفتاح الرفع الخاص وكلمات مروره.
+- نشر Firebase على المشروع الفعلي.
+- إنشاء قائمة التطبيق وبيانات المطور في Play Console وإتمام النماذج.
+- صور المتجر والاختبار على أجهزة فعلية ومجموعة المختبرين المطلوبة.
