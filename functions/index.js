@@ -978,22 +978,6 @@ exports.requestAccountDeletion = onCall(
       await batch.commit();
     });
 
-    // Preserve chat history/financial audit, but anonymize the deleted member.
-    // Phone sharing was already revoked above, in the same batch as phone deletion.
-    await processQueryInPages(privateChatsQuery, 200, async (chatDocs) => {
-      const batch = db.batch();
-      chatDocs.forEach((doc) => {
-        batch.update(doc.ref, {
-          participantNames: {
-            ...((doc.data() || {}).participantNames || {}),
-            [uid]: "مستخدم محذوف",
-          },
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      });
-      await batch.commit();
-    });
-
     // 4. Write audit trail of deletion (non-PII) & delete user profile + Auth record
     await db.collection("account_deletion_logs").doc().set({
       deletedUid: uid,
