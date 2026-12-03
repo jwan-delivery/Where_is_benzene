@@ -41,10 +41,10 @@
    firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
    ```
 3. **تخزين صور المركبات عبر Cloudinary (بدون Firebase Storage):**
-   - أنشئ Upload Preset باسم `benzene_vehicles_unsigned` في Cloudinary واجعله **Unsigned**.
+   - أنشئ Upload Preset باسم `benzene_vehicles_unsigned` في Cloudinary واجعله **Unsigned**. التطبيق مضبوط مسبقاً على هذا الاسم.
    - اضبط المجلد الافتراضي على `benzene/vehicles`، والصيغ المسموحة JPG/JPEG وPNG وWebP فقط، والحد الأقصى 10 MB.
    - فعّل أسماء ملفات فريدة، عطّل استخدام اسم الملف الأصلي، وعطّل overwrite. لا تضف API Secret إلى التطبيق مطلقاً.
-   - في GitHub افتح Settings → Secrets and variables → Actions → Variables، وأضف `CLOUDINARY_UPLOAD_PRESET` بقيمة اسم الـ preset. اسم السحابة مضبوط افتراضياً إلى `wksrx23n` ويمكن تغييره بإضافة `CLOUDINARY_CLOUD_NAME`.
+   - اسم السحابة مضبوط افتراضياً إلى `wksrx23n`. إذا غيّرت اسم الـ preset أو حساب Cloudinary، يمكن ضبط المتغيرين `CLOUDINARY_UPLOAD_PRESET` و`CLOUDINARY_CLOUD_NAME` في GitHub Actions Variables.
    - بعد ضبط المتغير، أعد تشغيل Android build workflow. رفع الصور في التطبيق يستخدم رابط HTTPS من Cloudinary.
    - مجلد `benzene/drivers` محجوز حالياً؛ لا ترفع إليه صور السائقين قبل إضافة رفع خاص بروابط موقعة وسياسة وصول تمنع العرض العام.
    - التطبيق يرفض رفع الفيديو من مسار رفع الملفات حالياً، ولا يحتاج Firebase Storage لرفع الصور.
