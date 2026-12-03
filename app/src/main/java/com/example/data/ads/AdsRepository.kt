@@ -22,6 +22,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.storage
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -124,14 +125,34 @@ class AdsRepository(
   ): Result<String> {
     return try {
       requireUserId()
-      val mime = context.contentResolver.getType(mediaUri)
-      val ext =
-        MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-          ?: if (mediaType == AdMediaType.VIDEO) "mp4" else "jpg"
-      val fileRef =
-        Firebase.storage.reference
-          .child("ads/${UUID.randomUUID()}.$ext")
-      fileRef.putFile(mediaUri).await()
+      val mime = context.contentResolver.getType(mediaUri)?.lowercase()
+        ?: throw IllegalArgumentException("تعذر تحديد نوع الملف، جرّب اختيار الملف من معرض الهاتف.")
+
+      val allowedMimeTypes =
+        if (mediaType == AdMediaType.VIDEO) {
+          setOf("video/mp4", "video/webm", "video/quicktime")
+        } else {
+          setOf("image/jpeg", "image/png", "image/webp")
+        }
+      require(mime in allowedMimeTypes) {
+        "صيغة الملف غير مدعومة. الصور: JPEG أو PNG أو WebP. الفيديو: MP4 أو WebM أو MOV."
+      }
+
+      val maxSizeBytes =
+        if (mediaType == AdMediaType.VIDEO) 50L * 1024 * 1024 else 10L * 1024 * 1024
+      val reportedSize =
+        context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { it.length } ?: -1L
+      require(reportedSize != 0L) { "الملف المختار فارغ." }
+      require(reportedSize <= 0L || reportedSize <= maxSizeBytes) {
+        if (mediaType == AdMediaType.VIDEO) "حجم الفيديو يجب ألا يتجاوز 50 ميجابايت."
+        else "حجم الصورة يجب ألا يتجاوز 10 ميجابايت."
+      }
+
+      val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+        ?: throw IllegalArgumentException("تعذر تحديد امتداد الملف.")
+      val fileRef = Firebase.storage.reference.child("ads/${UUID.randomUUID()}.$ext")
+      val metadata = StorageMetadata.Builder().setContentType(mime).build()
+      fileRef.putFile(mediaUri, metadata).await()
       val downloadUrl = fileRef.downloadUrl.await().toString()
       Result.success(downloadUrl)
     } catch (e: CancellationException) {
@@ -139,7 +160,7 @@ class AdsRepository(
     } catch (e: Exception) {
       Result.failure(
         IllegalStateException(
-          "تعذر رفع الملف إلى Firebase Storage. تأكد من تفعيل Storage في لوحة Firebase أو أدخل رابط HTTPS مباشر للوسائط. (${e.localizedMessage ?: ""})"
+          "تعذر رفع الملف إلى Firebase Storage. تأكد من تفعيل Storage وأن حسابك مشرف، أو أدخل رابط HTTPS مباشر للوسائط. (${e.localizedMessage ?: ""})"
         )
       )
     }
@@ -350,10 +371,9 @@ class AdsRepository(
     operationType: OperationType,
     path: String,
   ) {
-    val firestoreError =
-      generateSequence(error) { it.cause }
-        .filterIsInstance<FirebaseFirestoreException>()
-        .firstOrNull()
+    val firestoreError = generateSequence(error) { it.cause }
+      .filterIsInstance<FirebaseFirestoreException>()
+      .firstOrNull()
     if (firestoreError == null && error is CancellationException) return
     val exceptionToLog = firestoreError ?: (error as? Exception)
     if (exceptionToLog != null && auth.currentUser?.uid == uid) {
@@ -408,8 +428,8 @@ fun openExternalUrlSafely(context: Context, rawUrl: String): Boolean {
   val clean = rawUrl.trim()
   if (
     !clean.startsWith("https://", ignoreCase = true) &&
-      !clean.startsWith("http://", ignoreCase = true) &&
-      !clean.startsWith("tel:", ignoreCase = true)
+    !clean.startsWith("http://", ignoreCase = true) &&
+    !clean.startsWith("tel:", ignoreCase = true)
   ) {
     return false
   }
