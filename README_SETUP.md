@@ -8,6 +8,13 @@
 - **Firestore Database ID**: `ai-studio-android-539492bb-32a9-4305-bde6-38812ebc40cf`
 - **المشرف الافتراضي الأولي**: `msbfki115@gmail.com`
 
+## تنبيه مهم بخصوص التكلفة (يجب حسمه قبل النشر)
+المشروع الحالي مضبوط على قاعدة Firestore باسم `ai-studio-android-539492bb-32a9-4305-bde6-38812ebc40cf`، وهي قاعدة **named database** وليست `(default)`. وفق وثائق Firebase/Google الرسمية، قاعدة Firestore المسماة لا تحصل على الحصة المجانية وتتطلب تفعيل الفوترة. كذلك نشر Firebase Cloud Functions يتطلب خطة Blaze وربط حساب فوترة. هذا يتعارض مع شرط تشغيل المشروع دون بطاقة أو فوترة.
+
+**لم يتم تفعيل أي فوترة أو حذف أي قاعدة بيانات.** لا تغيّر `DATABASE_ID` أو تحذف قاعدة البيانات الحالية قبل التأكد من عدم وجود بيانات تحتاجها. للبقاء على التكلفة الصفرية، يجب أولاً وضع خطة آمنة للانتقال إلى قاعدة `(default)` المؤهلة للحصة المجانية، واستبدال Cloud Functions بخلفية لا تتطلب Blaze أو إعادة تصميم وظائفها. وظائف الخادم الحالية أساسية للمصادقة برقم الهاتف/كلمة المرور، الاستعادة، حذف الحساب، فتح المحادثة الخاصة، ودفتر المحفظة؛ لذلك لا يكفي حذفها أو تعطيلها.
+
+روابط التوثيق: [Firebase Cloud Functions billing](https://firebase.google.com/docs/functions/faq-and-troubleshooting) و[Firestore pricing / named databases](https://firebase.google.com/docs/firestore/pricing).
+
 ## إعداد Firebase لتطبيق Android
 ملف `app/google-services.json` غير مرفق بالمستودع لأنه يخص إعدادات تطبيق Firebase. قبل تشغيل التطبيق على جهاز أو إصدار نسخة اختبار:
 1. افتح Firebase Console للمشروع `gen-lang-client-0899825922`، ثم إعدادات المشروع وأضف تطبيق Android بمعرّف الحزمة `com.aistudio.benzene.wibzpk` (أو اختر التطبيق المسجل بهذا المعرّف).
@@ -36,11 +43,12 @@
    firebase login
    firebase use gen-lang-client-0899825922
    ```
-2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة والموقع (لا حاجة لنشر Firebase Storage لرفع صور المركبات):
+2. بعد حسم قاعدة البيانات والخطة، انشر القواعد والفهارس والاستضافة. لا تنشر Functions قبل قبول شرط Blaze والفوترة صراحةً:
    ```bash
-   firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
+   firebase deploy --only firestore:rules,firestore:indexes,hosting
    ```
-3. **تخزين صور المركبات عبر Cloudinary (بدون Firebase Storage):**
+3. نشر Cloud Functions الحالي منفصل ويتطلب Blaze وحساب فوترة؛ لا تنفّذ `firebase deploy --only functions` ما دام شرط المشروع هو صفر تكلفة.
+4. **تخزين صور المركبات عبر Cloudinary (بدون Firebase Storage):**
    - أنشئ Upload Preset باسم `benzene_vehicles_unsigned` في Cloudinary واجعله **Unsigned**. التطبيق مضبوط مسبقاً على هذا الاسم.
    - اضبط المجلد الافتراضي على `benzene/vehicles`، والصيغ المسموحة JPG/JPEG وPNG وWebP فقط، والحد الأقصى 10 MB.
    - فعّل أسماء ملفات فريدة، عطّل استخدام اسم الملف الأصلي، وعطّل overwrite. لا تضف API Secret إلى التطبيق مطلقاً.
