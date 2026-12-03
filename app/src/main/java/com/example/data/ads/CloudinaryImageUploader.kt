@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
 import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -65,8 +64,6 @@ internal object CloudinaryImageUploader {
         }
 
         field("upload_preset", uploadPreset)
-        field("folder", "benzene/vehicles")
-        field("public_id", "vehicle_${UUID.randomUUID()}")
         output.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
         output.write(
           "Content-Disposition: form-data; name=\"file\"; filename=\"vehicle.$extension\"\r\n".toByteArray(Charsets.UTF_8)
@@ -80,7 +77,7 @@ internal object CloudinaryImageUploader {
 
       val status = connection.responseCode
       val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-      val body = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+      val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
       if (status !in 200..299) {
         val message = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
         throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "فشل رفع الصورة إلى Cloudinary (HTTP $status).")
