@@ -5,7 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -30,8 +33,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -90,6 +95,7 @@ import com.example.ui.viewmodel.StationDetailViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.ui.viewmodel.WalletViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -121,13 +127,59 @@ object Routes {
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    configureAppCheck(this, intent)
     enableEdgeToEdge()
+
+    // Firebase configuration is supplied per app build and is intentionally not committed.
+    // Keep the app from crashing when app/google-services.json has not been added yet.
+    val firebaseApp =
+      runCatching { FirebaseApp.getInstance() }.getOrNull()
+        ?: runCatching { FirebaseApp.initializeApp(this) }.getOrNull()
+
+    if (firebaseApp != null) {
+      configureAppCheck(this, intent)
+    }
+
     setContent {
       BenzeneTheme {
-        AppNavigation()
+        if (firebaseApp == null) {
+          FirebaseConfigurationRequiredScreen()
+        } else {
+          AppNavigation()
+        }
       }
     }
+  }
+}
+
+@Composable
+private fun FirebaseConfigurationRequiredScreen() {
+  Column(
+    modifier = Modifier.fillMaxSize().padding(24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    Text(
+      text = "البنزين وين؟",
+      style = MaterialTheme.typography.headlineMedium,
+      textAlign = TextAlign.Center,
+    )
+    Text(
+      text = "إعداد الاتصال بـ Firebase غير مكتمل.",
+      style = MaterialTheme.typography.titleMedium,
+      modifier = Modifier.padding(top = 16.dp),
+      textAlign = TextAlign.Center,
+    )
+    Text(
+      text = "أضف ملف app/google-services.json الخاص بتطبيق Android من إعدادات مشروع Firebase، ثم أعد بناء التطبيق.",
+      modifier = Modifier.padding(top = 10.dp),
+      textAlign = TextAlign.Center,
+    )
+    Text(
+      text = "اسم الحزمة المطلوب: com.aistudio.benzene.wibzpk",
+      style = MaterialTheme.typography.labelLarge,
+      modifier = Modifier.padding(top = 12.dp),
+      textAlign = TextAlign.Center,
+    )
   }
 }
 
