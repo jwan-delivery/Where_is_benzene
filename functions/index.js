@@ -991,6 +991,17 @@ exports.requestAccountDeletion = onCall(
       await batch.commit();
     });
 
+    // Keep the other participant's conversation history, but remove the
+    // deleted account's display name from every message they authored.
+    const sentMessagesQuery = db.collectionGroup("messages").where("senderId", "==", uid);
+    await processQueryInPages(sentMessagesQuery, 400, async (messageDocs) => {
+      const batch = db.batch();
+      messageDocs.forEach((doc) => {
+        batch.update(doc.ref, { senderName: "مستخدم محذوف" });
+      });
+      await batch.commit();
+    });
+
     // 3. Anonymize ALL public reports, not only the first 200.
     const reportsQuery = db.collection("reports").where("userId", "==", uid);
     await processQueryInPages(reportsQuery, 400, async (reportDocs) => {
