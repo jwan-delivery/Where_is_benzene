@@ -1069,48 +1069,15 @@ exports.onReportCreated = onDocumentCreated(
     const report = snap.data();
     const reportId = event.params.reportId;
 
+    // New citizen reports start as UNVERIFIED. Do not grant the 7-day
+    // commission exemption until an administrator verifies the report;
+    // onReportUpdated handles that transition.
     if (!report || !report.userId || report.visible === false) return;
     if (["REJECTED", "HIDDEN", "FLAGGED"].includes(report.moderationStatus)) return;
-
-    const pricing = await loadAppPricing();
-    const exemptionMs = pricing.exemptionDays * DAY_MS;
-
-    if (exemptionMs > 0) {
-      const reportMs = report.createdAt ? report.createdAt.toMillis() : Date.now();
-      const exemptUntil = Timestamp.fromMillis(reportMs + exemptionMs);
-      const userRef = db.collection("users").doc(report.userId);
-      const activityRef = userRef.collection("activity").doc();
-
-      await db.runTransaction(async (tx) => {
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists) return;
-        const userData = userSnap.data() || {};
-        if (userData.accountStatus === "SUSPENDED" || userData.isBanned === true) return;
-
-        const currentExemptMs = userData.commissionExemptUntil
-          ? userData.commissionExemptUntil.toMillis()
-          : 0;
-        const nextExemptMs = Math.max(currentExemptMs, exemptUntil.toMillis());
-
-        tx.update(userRef, {
-          commissionExemptUntil: Timestamp.fromMillis(nextExemptMs),
-          lastValidReportId: reportId,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        tx.set(activityRef, {
-          userId: report.userId,
-          actionType: "COMMISSION_EXEMPT",
-          title: `تفعيل إعفاء العمولة لمدة ${pricing.exemptionDays} أيام`,
-          detail: `${report.stationName || "طرمبة"} • تواصل خاص بسعر ${pricing.publisherShareSdg} ج.س فقط`,
-          createdAt: FieldValue.serverTimestamp(),
-        });
-      });
-    }
 
     await dispatchFollowerNotifications(report, reportId);
   }
 );
-
 exports.onReportUpdated = onDocumentUpdated(
   {
     document: "reports/{reportId}",
