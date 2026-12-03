@@ -5,7 +5,7 @@
 ## ما تم ضبطه داخل المستودع
 - إعداد CI لاختبارات Android وبناء APK تجريبي، مع إنشاء debug keystore مؤقت داخل GitHub Actions بدلاً من الاعتماد على ملف مستبعد من Git.
 - إضافة بناء AAB موقّع اختيارياً في CI عند توفير أسرار مفتاح الرفع.
-- تحديث اختبارات قواعد Firestore لاستخدام Java 21 أو أحدث وNode.js 24.12 أو أحدث بما يتوافق مع متطلبات Firebase CLI ونسخة rules-unit-testing المثبتة.
+- تحديث اختبارات Android (Robolectric API 36) واختبارات قواعد Firestore لاستخدام Java 21 أو أحدث وNode.js 24.12 أو أحدث بما يتوافق مع متطلبات Firebase CLI ونسخة rules-unit-testing المثبتة.
 - ضبط Firebase Functions على Node.js 22 بدلاً من Node.js 20.
 - استخدام Firebase App Check مع Play Integrity في نسخ Release، والإبقاء على Debug provider لنسخ Debug.
 - إعداد Firebase Hosting لنشر صفحات السياسات والحذف الموجودة داخل مجلد docs.
