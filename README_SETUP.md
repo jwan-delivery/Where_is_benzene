@@ -36,27 +36,30 @@
    firebase login
    firebase use gen-lang-client-0899825922
    ```
-2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة (تتضمن فهرس `collectionGroup` على `followed_stations`):
+2. انشر الدوال السحابية وقواعد أمان Firestore وفهارسه المركّبة وقواعد Storage والموقع:
    ```bash
-   firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
+   firebase deploy --only functions,firestore:rules,firestore:indexes,storage,hosting
    ```
-3. لتفعيل رفع صور وفيديوهات الإعلانات مباشرة من الهاتف في لوحة الإدارة، تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922` (يمكن أيضاً إدخال روابط الوسائط مباشرة).
+3. تأكد من تفعيل **Firebase Storage** في Firebase Console للمشروع `gen-lang-client-0899825922`. وسائط الإعلانات تُرفع تحت المسار `ads/` فقط:
+   - القراءة العامة مسموحة لملفات الإعلانات حتى تظهر للزوار.
+   - الرفع والاستبدال والحذف للمشرف الموثق فقط: بريد المشرف الأولي الموثق أو حساب يحمل Custom Claim باسم `admin=true`.
+   - الحد الأقصى للصورة 10 MiB، وللفيديو 50 MiB، مع السماح بصيغ JPEG/PNG/WebP وMP4/WebM/QuickTime فقط.
+   - بقية مسارات Storage مقفلة افتراضياً. لا ترفع صور المستخدمين أو ملفاتهم إلى `ads/`.
 
 ## التحقق والاختبار المحلي
-- قواعد أمان Firestore:
+- اختبارات قواعد Firestore وStorage عبر المحاكيات (الأمر يشغّل المحاكيات تلقائياً):
   ```bash
-  FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+  npm install
+  npm run test:rules
   ```
 - اختبارات الوحدة وبناء التطبيق:
   ```bash
   gradle :app:testDebugUnitTest :app:assembleDebug
   ```
 
- 
 ## إعداد Google Play / App Check
 - نسخة Release تستخدم Firebase App Check مع Play Integrity. سجّل تطبيق Android في Firebase App Check واربطه بمشروع Google Cloud، ثم أضف بصمة SHA-256 لشهادة التطبيق/Play App Signing.
-- نزّل `google-services.json` للتطبيق ذي المعرّف `com.aistudio.benzene.wibzpk` وضعه في مجلد `app/` محلياً؛ لا ترفعه إلى المستودع العام.
+- نزّل `google-services.json` للتطبيق ذي المعرّف `com.aistudio.benzene.wibzpk` وضعه داخل مجلد `app/` محلياً؛ لا ترفعه إلى المستودع العام.
 - لنشر سياسة الخصوصية وحذف الحساب على Firebase Hosting: `firebase deploy --only hosting`. الروابط بعد النشر تكون `/privacy-policy` و`/account-deletion`.
 - ملف رفع Google Play يجب حفظه وكلمات مروره خارج Git. إعدادات CI تدعم الأسرار `ANDROID_UPLOAD_KEYSTORE_BASE64` و`ANDROID_UPLOAD_KEYSTORE_PASSWORD` و`ANDROID_UPLOAD_KEY_PASSWORD` لبناء AAB عند توفرها.
-
 - For a signed release build in GitHub Actions, also add the secret `GOOGLE_SERVICES_JSON_BASE64` containing the Base64 encoding of the Android `google-services.json`. CI will only build the signed AAB when both Firebase configuration and all upload-signing secrets are present.
