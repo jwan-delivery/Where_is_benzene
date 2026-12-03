@@ -58,3 +58,5 @@
 - نزّل `google-services.json` للتطبيق ذي المعرّف `com.aistudio.benzene.wibzpk` وضعه في مجلد `app/` محلياً؛ لا ترفعه إلى المستودع العام.
 - لنشر سياسة الخصوصية وحذف الحساب على Firebase Hosting: `firebase deploy --only hosting`. الروابط بعد النشر تكون `/privacy-policy` و`/account-deletion`.
 - ملف رفع Google Play يجب حفظه وكلمات مروره خارج Git. إعدادات CI تدعم الأسرار `ANDROID_UPLOAD_KEYSTORE_BASE64` و`ANDROID_UPLOAD_KEYSTORE_PASSWORD` و`ANDROID_UPLOAD_KEY_PASSWORD` لبناء AAB عند توفرها.
+
+- For a signed release build in GitHub Actions, also add the secret `GOOGLE_SERVICES_JSON_BASE64` containing the Base64 encoding of the Android `google-services.json`. CI will only build the signed AAB when both Firebase configuration and all upload-signing secrets are present.
