@@ -31,10 +31,10 @@ jobs:
       - name: Run auth helper tests
         run: npm test
 
-  firestore-rules:
-    name: Firestore security rules tests
+  firebase-rules:
+    name: Firestore and Storage security rules tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -49,5 +49,5 @@ jobs:
           node-version: "24.12.0"
       - name: Install test dependencies
         run: npm install --no-audit --no-fund
-      - name: Run Firestore security rules tests in the emulator
+      - name: Run Firestore and Storage security rules in emulators
         run: npm run test:rules
