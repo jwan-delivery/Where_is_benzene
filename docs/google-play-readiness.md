@@ -35,18 +35,13 @@ Firebase Project: `gen-lang-client-0899825922`
 - [Cloud Functions billing requirement](https://firebase.google.com/docs/functions/faq-and-troubleshooting)
 - [Firebase pricing plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans)
 
-## إعدادات Cloudinary المطلوبة
+## Cloudinary — رفع الصور غير معتمد للإنتاج بعد
 
-أنشئ Upload Preset من Cloudinary Console يدوياً لأن إنشاء الـ preset غير متاح عبر أدوات الربط الحالية:
-- الاسم: `benzene_vehicles_unsigned`
-- النوع: Unsigned.
-- المجلد الافتراضي: `benzene/vehicles`.
-- الصيغ: JPG/JPEG وPNG وWebP فقط.
-- أقصى حجم: 10 MB.
-- أسماء ملفات فريدة، تعطيل استخدام اسم الملف الأصلي، وتعطيل overwrite.
-- اسم السحابة الافتراضي في التطبيق: `wksrx23n`.
+الكود يرسل اسم `benzene_vehicles_unsigned` في طلب Cloudinary من تطبيق Android. هذا النوع من الرفع لا يثبت هوية المشرف على Cloudinary؛ لذلك يمكن لأي طرف يعرف اسم السحابة والـ preset أن يستخدم نقطة الرفع إذا فُعّلت. حد الحجم والصيغ والمجلد لا يمثل مصادقة أو حصراً للمدير.
 
-بعد إعداد الـ preset، شغّل اختباراً بصور مركبات غير حساسة ثم تحقق من ظهورها داخل المجلد الصحيح. لا تستخدم هذا المسار لصور السائقين؛ رفع صور السائقين غير مفعّل لأنه يحتاج مساراً خاصاً وروابط موقعة وضوابط وصول.
+**لا تنشئ أو تفعّل unsigned preset للإنتاج حالياً.** يلزم endpoint موقّع من جهة موثوقة مع تحقق صلاحية المشرف وتحديد معدل الرفع، أو حل مكافئ قبل فتح مسار الرفع من التطبيق. اسم السحابة الحالي `wksrx23n`، والـ preset الافتراضي `benzene_vehicles_unsigned` موجود في إعدادات البناء فقط وليس دليلاً على أنه تم إنشاؤه أو اختباره. لا ترفع صور السائقين عبر هذا المسار.
+
+إلى حين بناء الرفع الموقّع، رفع الصور من داخل التطبيق **غير جاهز للإنتاج**. يمكن رفع صور تجريبية يدوياً من Cloudinary Console وحفظ الرابط بعد مراجعتها، مع العلم أن ذلك لا يختبر مسار الرفع داخل التطبيق.
 
 ## أسرار البناء والتوقيع
 
