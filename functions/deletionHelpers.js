@@ -1,7 +1,8 @@
+const crypto = require("node:crypto");
+
 /**
  * Process Firestore query results page-by-page without silently truncating cleanup.
- * The cursor is the last DocumentSnapshot from the previous page, so this also works
- * when the callback updates documents without changing the query filters.
+ * The cursor is the last DocumentSnapshot from the previous page.
  */
 async function processQueryInPages(query, pageSize, processPage) {
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 450) {
@@ -36,13 +37,21 @@ async function processQueryInPages(query, pageSize, processPage) {
   return processed;
 }
 
+function createDeletionAlias(uid) {
+  if (typeof uid !== "string" || uid.trim().length === 0) {
+    throw new TypeError("uid is required");
+  }
+  const digest = crypto.createHash("sha256").update(uid).digest("hex").slice(0, 24);
+  return `deleted_${digest}`;
+}
+
 /**
- * Revoke a deleted participant's phone sharing in the same chat update that
- * replaces their visible name. The caller also deletes phone_exchange/{uid}.
+ * Revoke the deleted participant's consent and remove their visible identity
+ * from a chat. The server caller deletes both phone-exchange documents.
  */
-function buildPhoneShareRevocationPatch(chatData, uid) {
+function buildPhoneShareRevocationPatch(chatData, uid, deletionAlias = createDeletionAlias(uid)) {
   const data = chatData || {};
-  return {
+  const patch = {
     phoneShareConsent: {
       ...(data.phoneShareConsent || {}),
       [uid]: "DECLINED",
@@ -51,10 +60,50 @@ function buildPhoneShareRevocationPatch(chatData, uid) {
       ...(data.participantNames || {}),
       [uid]: "مستخدم محذوف",
     },
+    initiatorId: data.initiatorId === uid ? deletionAlias : data.initiatorId,
+    recipientId: data.recipientId === uid ? deletionAlias : data.recipientId,
+  };
+
+  if (data.lastSenderId === uid) {
+    patch.lastSenderId = deletionAlias;
+    patch.lastMessage = "تم حذف حساب أحد المشاركين";
+  }
+  return patch;
+}
+
+function buildDeletedReportPatch(deletionAlias) {
+  return {
+    userId: deletionAlias,
+    authorName: "مستخدم محذوف",
+    authorPhotoUrl: null,
+  };
+}
+
+function buildDeletedLedgerPatch(entry, uid, deletionAlias) {
+  const data = entry || {};
+  const patch = {
+    note: "سجل محاسبي محفوظ بعد حذف الحساب",
+  };
+  if (data.userId === uid) patch.userId = deletionAlias;
+  if (data.relatedUserId === uid) {
+    patch.relatedUserId = deletionAlias;
+    patch.relatedUserName = "مستخدم محذوف";
+  }
+  return patch;
+}
+
+function buildDeletedReportFlagPatch(deletionAlias) {
+  return {
+    reporterId: deletionAlias,
+    reporterName: "مستخدم محذوف",
   };
 }
 
 module.exports = {
   processQueryInPages,
+  createDeletionAlias,
   buildPhoneShareRevocationPatch,
+  buildDeletedReportPatch,
+  buildDeletedLedgerPatch,
+  buildDeletedReportFlagPatch,
 };
