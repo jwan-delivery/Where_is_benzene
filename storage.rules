@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && (
+          ('admin' in request.auth.token && request.auth.token.admin == true)
+          || (
+            'email_verified' in request.auth.token
+            && request.auth.token.email_verified == true
+            && 'email' in request.auth.token
+            && request.auth.token.email == 'msbfki115@gmail.com'
+          )
+        );
+    }
+
+    function isValidAdMedia() {
+      return request.resource != null
+        && (
+          (
+            request.resource.contentType.matches('image/(jpeg|png|webp)')
+            && request.resource.size <= 10 * 1024 * 1024
+          )
+          || (
+            request.resource.contentType.matches('video/(mp4|webm|quicktime)')
+            && request.resource.size <= 50 * 1024 * 1024
+          )
+        );
+    }
+
+    // Ad media is intentionally public so signed-out visitors can view campaign assets.
+    // Uploads/replacements/deletes are restricted to the verified bootstrap admin or
+    // users carrying the server-issued admin custom claim.
+    match /ads/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidAdMedia();
+      allow delete: if isAdmin();
+    }
+
+    // Keep every other bucket path closed until a concrete feature needs it.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
