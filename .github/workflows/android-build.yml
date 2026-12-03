@@ -29,7 +29,7 @@ jobs:
     name: Android unit tests and build artifacts
     runs-on: ubuntu-latest
     env:
-      HAS_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD != '' && secrets.ANDROID_UPLOAD_KEY_PASSWORD != '' }}
+      HAS_RELEASE_SECRETS: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' && secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD != '' && secrets.ANDROID_UPLOAD_KEY_PASSWORD != '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -53,6 +53,13 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Prepare Firebase Android configuration for signed release
+        if: env.HAS_RELEASE_SECRETS == 'true'
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+
       # Generated only on the runner; never commit signing keys.
       - name: Generate temporary debug keystore
         run: |
@@ -67,7 +74,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Prepare Play upload keystore
-        if: env.HAS_UPLOAD_KEYSTORE == 'true'
+        if: env.HAS_RELEASE_SECRETS == 'true'
         env:
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
@@ -82,7 +89,7 @@ jobs:
         run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: Build signed Play Store bundle
-        if: env.HAS_UPLOAD_KEYSTORE == 'true'
+        if: env.HAS_RELEASE_SECRETS == 'true'
         run: gradle :app:bundleRelease --stacktrace
 
       - name: Upload debug APK
@@ -94,7 +101,7 @@ jobs:
           retention-days: 14
 
       - name: Upload signed Android App Bundle
-        if: env.HAS_UPLOAD_KEYSTORE == 'true'
+        if: env.HAS_RELEASE_SECRETS == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: where-is-the-benzene-release-aab
