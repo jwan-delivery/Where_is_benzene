@@ -8,6 +8,9 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val cloudinaryCloudName = System.getenv("CLOUDINARY_CLOUD_NAME").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+val cloudinaryUploadPreset = System.getenv("CLOUDINARY_UPLOAD_PRESET").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -18,6 +21,8 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"$cloudinaryCloudName\"")
+    buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET", "\"$cloudinaryUploadPreset\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
