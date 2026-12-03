@@ -29,16 +29,14 @@ service firebase.storage {
         );
     }
 
-    // Ad media is intentionally public so signed-out visitors can view campaign assets.
-    // Uploads/replacements/deletes are restricted to the verified bootstrap admin or
-    // users carrying the server-issued admin custom claim.
+    // Cloud Storage rules expose read/write methods. A null request.resource
+    // identifies a delete; uploads and metadata updates must pass media checks.
     match /ads/{fileName} {
       allow read: if true;
-      allow create, update: if isAdmin() && isValidAdMedia();
-      allow delete: if isAdmin();
+      allow write: if isAdmin()
+        && (request.resource == null || isValidAdMedia());
     }
 
-    // Keep every other bucket path closed until a concrete feature needs it.
     match /{allPaths=**} {
       allow read, write: if false;
     }
