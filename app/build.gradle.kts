@@ -8,7 +8,7 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
-val cloudinaryCloudName = System.getenv("CLOUDINARY_CLOUD_NAME").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+val cloudinaryCloudName = System.getenv("CLOUDINARY_CLOUD_NAME") ?: "wksrx23n".replace("\\", "\\\\").replace("\"", "\\\"")
 val cloudinaryUploadPreset = System.getenv("CLOUDINARY_UPLOAD_PRESET").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
