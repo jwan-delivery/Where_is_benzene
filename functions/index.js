@@ -983,6 +983,37 @@ exports.requestAccountDeletion = onCall(
       }
     }
 
+    // Remove the unique BW-code lookup only if it still points to this account.
+    const bwUserCode =
+      typeof user.bwUserCode === "string" && /^BW-[0-9]{6}$/.test(user.bwUserCode)
+        ? user.bwUserCode
+        : "";
+    if (bwUserCode) {
+      const bwCodeRef = db.collection("bw_codes").doc(bwUserCode);
+      const bwCodeSnap = await bwCodeRef.get();
+      if (bwCodeSnap.exists && bwCodeSnap.data().uid === uid) {
+        await bwCodeRef.delete();
+      }
+    }
+
+    // Recovery requests may contain the raw phone number and account name.
+    const recoveryQueries = [];
+    if (canonicalPhone) {
+      recoveryQueries.push(
+        db.collection("recovery_requests").where("canonicalPhone", "==", canonicalPhone),
+      );
+    }
+    recoveryQueries.push(
+      db.collection("recovery_requests").where("targetUserId", "==", uid),
+    );
+    for (const recoveryQuery of recoveryQueries) {
+      await processQueryInPages(recoveryQuery, 400, async (requestDocs) => {
+        const batch = db.batch();
+        requestDocs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      });
+    }
+
     // 3. De-identify every public report while preserving station statistics.
     const reportsQuery = db.collection("reports").where("userId", "==", uid);
     await processQueryInPages(reportsQuery, 400, async (reportDocs) => {
@@ -994,6 +1025,24 @@ exports.requestAccountDeletion = onCall(
         });
       });
       await batch.commit();
+
+      // Notifications belong to their recipients, but must not keep quoting
+      // the deleted author's name after the related report is anonymized.
+      for (const reportDoc of reportDocs) {
+        const reportNotifications = db
+          .collection("notifications")
+          .where("reportId", "==", reportDoc.id);
+        await processQueryInPages(reportNotifications, 400, async (notificationDocs) => {
+          const notificationBatch = db.batch();
+          notificationDocs.forEach((notificationDoc) => {
+            notificationBatch.update(notificationDoc.ref, {
+              title: "تحديث بشأن محطة وقود",
+              body: "تم تحديث تقرير المحطة. افتح التطبيق للاطلاع على أحدث المعلومات.",
+            });
+          });
+          await notificationBatch.commit();
+        });
+      }
     });
 
     // Remove the deleted user's station messages and report-event messages.
@@ -1074,6 +1123,19 @@ exports.requestAccountDeletion = onCall(
       walletBalanceAtDeletionSdg: Number(user.walletBalanceSdg || 0),
       financialRecordsPreserved: true,
       deletedAt: FieldValue.serverTimestamp(),
+    });
+
+    const adminAuditQuery = db.collection("admin_audit_logs").where("adminUid", "==", uid);
+    await processQueryInPages(adminAuditQuery, 400, async (auditDocs) => {
+      const batch = db.batch();
+      auditDocs.forEach((doc) => {
+        batch.update(doc.ref, {
+          adminUid: deletionAlias,
+          adminName: "مستخدم محذوف",
+          adminEmail: FieldValue.delete(),
+        });
+      });
+      await batch.commit();
     });
 
     if (credSnap.exists) await credRef.delete();
