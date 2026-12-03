@@ -12,6 +12,10 @@ const {
   generateRecoveryCode,
   generateBwCode,
 } = require("./authHelpers");
+const {
+  processQueryInPages,
+  buildPhoneShareRevocationPatch,
+} = require("./deletionHelpers");
 
 initializeApp();
 
@@ -894,22 +898,65 @@ exports.requestAccountDeletion = onCall(
     const user = userSnap.exists ? userSnap.data() || {} : {};
     const parsedPhone = normalizeSudanesePhone(user.phoneNumber || "");
 
-    // 1. Delete auth credentials & phone index & subcollections
-    const deletes = [credRef.delete().catch(() => {})];
-    if (parsedPhone) {
-      deletes.push(db.collection("phone_index").doc(parsedPhone.canonical).delete().catch(() => {}));
-    }
-    for (const sub of ["private", "followed_stations", "fcm_tokens", "activity"]) {
-      const subSnap = await userRef.collection(sub).limit(100).get();
-      subSnap.forEach((d) => deletes.push(d.ref.delete().catch(() => {})));
-    }
-    await Promise.all(deletes);
-
-    // 2. Anonymize public reports (keep station stats intact, strip personal identity)
-    const reportsSnap = await db.collection("reports").where("userId", "==", uid).limit(200).get();
-    if (!reportsSnap.empty) {
+    // 1. Revoke phone sharing FIRST. This immediately closes the rules-based
+    // read path for the other participant and removes the deleted user's phone docs.
+    const privateChatsQuery = db
+      .collection("private_chats")
+      .where("participantIds", "array-contains", uid);
+    await processQueryInPages(privateChatsQuery, 200, async (chatDocs) => {
       const batch = db.batch();
-      reportsSnap.forEach((doc) => {
+      chatDocs.forEach((chatDoc) => {
+        batch.update(
+          chatDoc.ref,
+          buildPhoneShareRevocationPatch(chatDoc.data() || {}, uid),
+        );
+        batch.delete(chatDoc.ref.collection("phone_exchange").doc(uid));
+      });
+      await batch.commit();
+    });
+
+    // Clean up any orphaned phone-exchange documents too, including records
+    // that may no longer be reachable from a participantIds query.
+    const phoneExchangeQuery = db
+      .collectionGroup("phone_exchange")
+      .where("ownerUid", "==", uid);
+    await processQueryInPages(phoneExchangeQuery, 400, async (exchangeDocs) => {
+      const batch = db.batch();
+      exchangeDocs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    });
+
+    // 2. Remove every page of private user subcollections. A fixed .limit(100)
+    // used to leave older activity, tokens, or consent records behind.
+    for (const sub of ["private", "followed_stations", "fcm_tokens", "activity"]) {
+      await processQueryInPages(userRef.collection(sub), 400, async (subDocs) => {
+        const batch = db.batch();
+        subDocs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      });
+    }
+
+    // Delete the phone index only when it still belongs to this UID.
+    const credential = credSnap.exists ? credSnap.data() || {} : {};
+    const canonicalPhone =
+      (parsedPhone && parsedPhone.canonical) ||
+      (typeof credential.canonicalPhone === "string" &&
+      /^249[0-9]{9}$/.test(credential.canonicalPhone)
+        ? credential.canonicalPhone
+        : "");
+    if (canonicalPhone) {
+      const phoneIndexRef = db.collection("phone_index").doc(canonicalPhone);
+      const phoneIndexSnap = await phoneIndexRef.get();
+      if (phoneIndexSnap.exists && phoneIndexSnap.data().uid === uid) {
+        await phoneIndexRef.delete();
+      }
+    }
+
+    // 3. Anonymize ALL public reports, not only the first 200.
+    const reportsQuery = db.collection("reports").where("userId", "==", uid);
+    await processQueryInPages(reportsQuery, 400, async (reportDocs) => {
+      const batch = db.batch();
+      reportDocs.forEach((doc) => {
         batch.update(doc.ref, {
           authorName: "مستخدم محذوف",
           authorPhotoUrl: FieldValue.delete(),
@@ -917,34 +964,35 @@ exports.requestAccountDeletion = onCall(
         });
       });
       await batch.commit();
-    }
+    });
 
-    // 3. Preserve financial records (wallet_ledger & private_chats) detached/anonymized
-    const relatedLedgerSnap = await db
+    // Preserve financial ledger rows but anonymize references in every page.
+    const relatedLedgerQuery = db
       .collection("wallet_ledger")
-      .where("relatedUserId", "==", uid)
-      .limit(200)
-      .get();
-    if (!relatedLedgerSnap.empty) {
+      .where("relatedUserId", "==", uid);
+    await processQueryInPages(relatedLedgerQuery, 400, async (ledgerDocs) => {
       const batch = db.batch();
-      relatedLedgerSnap.forEach((doc) => {
+      ledgerDocs.forEach((doc) => {
         batch.update(doc.ref, { relatedUserName: "مستخدم محذوف" });
       });
       await batch.commit();
-    }
+    });
 
-    const chatsSnap = await db
-      .collection("private_chats")
-      .where("participantIds", "array-contains", uid)
-      .limit(100)
-      .get();
-    if (!chatsSnap.empty) {
+    // Preserve chat history/financial audit, but anonymize the deleted member.
+    // Phone sharing was already revoked above, in the same batch as phone deletion.
+    await processQueryInPages(privateChatsQuery, 200, async (chatDocs) => {
       const batch = db.batch();
-      chatsSnap.forEach((doc) => {
-        batch.update(doc.ref, { [`participantNames.${uid}`]: "مستخدم محذوف" });
+      chatDocs.forEach((doc) => {
+        batch.update(doc.ref, {
+          participantNames: {
+            ...((doc.data() || {}).participantNames || {}),
+            [uid]: "مستخدم محذوف",
+          },
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       });
       await batch.commit();
-    }
+    });
 
     // 4. Write audit trail of deletion (non-PII) & delete user profile + Auth record
     await db.collection("account_deletion_logs").doc().set({
